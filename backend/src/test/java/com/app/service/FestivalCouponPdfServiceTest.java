@@ -41,7 +41,9 @@ class FestivalCouponPdfServiceTest {
             assertThat(pdf.getPage(1).getPageSize().getHeight()).isCloseTo(expectedHeight, org.assertj.core.data.Offset.offset(1f));
             String firstPage = PdfTextExtractor.getTextFromPage(pdf.getPage(1));
             String secondPage = PdfTextExtractor.getTextFromPage(pdf.getPage(2));
-            assertThat(firstPage).contains("FC-001", "FC-016", "COUPON", "29 SEPT 2026").doesNotContain("FC-017");
+            // JDK locale data uses either SEP or SEPT for September.
+            assertThat(firstPage).contains("FC-001", "FC-016", "COUPON")
+                    .containsPattern("29 SEPT? 2026").doesNotContain("FC-017");
             assertThat(secondPage).contains("FC-017").doesNotContain("FC-016");
         }
     }

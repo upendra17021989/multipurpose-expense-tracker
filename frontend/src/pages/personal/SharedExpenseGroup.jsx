@@ -26,7 +26,7 @@ const sharedExpenseCategories = [
   'Gifts',
   'Miscellaneous'
 ]
-const sharedGroupSections = new Set(['balances', 'expense', 'members', 'history', 'activity', 'export', 'archived'])
+const sharedGroupSections = new Set(['balances', 'expense', 'members', 'history', 'settlements', 'activity', 'export', 'archived'])
 export const SharedExpenseGroup = () => {
   const { tx } = useI18n()
   const navigate = useNavigate()
@@ -353,6 +353,7 @@ export const SharedExpenseGroup = () => {
       members: page.querySelector('[data-shared-section="members"]'),
       expense: page.querySelector('[data-shared-section="expense"]'),
       history: page.querySelector('[data-shared-section="history"]'),
+      settlements: page.querySelector('[data-shared-section="settlements"]'),
       activity: page.querySelector('[data-shared-section="activity"]'),
       archived: page.querySelector('[data-shared-section="archived"]'),
       export: page.querySelector('[data-shared-section="export"]')
@@ -500,6 +501,13 @@ export const SharedExpenseGroup = () => {
           onClick={() => openSection('history')}
         >
           {tx('History')}
+        </button>
+        <button
+          className={activeSection === 'settlements' ? 'active' : ''}
+          type="button"
+          onClick={() => openSection('settlements')}
+        >
+          {tx('Settlements')}
         </button>
         <button
           className={activeSection === 'activity' ? 'active' : ''}
@@ -989,6 +997,36 @@ export const SharedExpenseGroup = () => {
             <button type="button" aria-label={tx('Last')} title={tx('Last')} disabled={currentExpensePage === expensePageCount} onClick={() => setExpensePage(expensePageCount)}>»</button>
           </nav>
         )}
+      </section>
+      <section className="report-panel" data-shared-section="settlements">
+        <div className="section-heading-row">
+          <h2>{tx('Settlements')}</h2>
+          {group.active && <button type="button" className="primary" disabled={active.length < 2} onClick={() => setMemberDialog('settlement')}>{tx('Settle up')}</button>}
+        </div>
+        <p className="muted">{tx('Record a payment between group members.')}</p>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                {['Date', 'Paid by', 'Paid to', 'Amount', 'Payment mode', 'Notes', 'Status'].map((label) => <th key={label}>{tx(label)}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {(group.settlements || []).map((item) => (
+                <tr key={item.id}>
+                  <td data-label={tx('Date')}>{formatDate(item.settlementDate)}</td>
+                  <td data-label={tx('Paid by')}>{item.paidBy}</td>
+                  <td data-label={tx('Paid to')}>{item.paidTo}</td>
+                  <td data-label={tx('Amount')}>{formatCurrency(item.amount)}</td>
+                  <td data-label={tx('Payment mode')}>{item.paymentMode || '-'}</td>
+                  <td data-label={tx('Notes')}>{item.notes || '-'}</td>
+                  <td data-label={tx('Status')}>{tx(item.reversed ? 'Reversed' : 'Recorded')}</td>
+                </tr>
+              ))}
+              {!group.settlements?.length && <tr><td colSpan="7" className="empty-state">{tx('No settlements yet.')}</td></tr>}
+            </tbody>
+          </table>
+        </div>
       </section>
       <section className="report-panel" data-shared-section="activity">
         <h2>{tx('Activity')}</h2>

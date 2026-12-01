@@ -24,6 +24,10 @@
         <maven.compiler.target>17</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <jjwt.version>0.12.3</jjwt.version>
+        <!-- Support annotation processing when Maven runs on JDK 27. -->
+        <lombok.version>1.18.48</lombok.version>
+        <!-- Mockito's bytecode instrumentation must also support JDK 27. -->
+        <byte-buddy.version>1.18.16</byte-buddy.version>
     </properties>
 
     <dependencies>
