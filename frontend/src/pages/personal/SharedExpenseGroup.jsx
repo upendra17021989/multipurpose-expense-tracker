@@ -1004,7 +1004,35 @@ export const SharedExpenseGroup = () => {
           {group.active && <button type="button" className="primary" disabled={active.length < 2} onClick={() => setMemberDialog('settlement')}>{tx('Settle up')}</button>}
         </div>
         <p className="muted">{tx('Record a payment between group members.')}</p>
-        <div className="table-wrap">
+        <div className="shared-history-mobile-list">
+          {(group.settlements || []).map((item) => (
+            <details className="personal-expense-row shared-history-row" key={item.id}>
+              <summary>
+                <span className="personal-expense-row-main">
+                  <span className="personal-expense-row-heading">
+                    <strong>{item.paidBy} → {item.paidTo}</strong>
+                    <strong className="personal-expense-row-amount">{formatCurrency(item.amount)}</strong>
+                  </span>
+                  <span className="personal-expense-row-meta">{formatDate(item.settlementDate)} · {tx(item.reversed ? 'Reversed' : 'Recorded')}</span>
+                </span>
+                <span className="personal-expense-chevron" aria-hidden="true">⌄</span>
+              </summary>
+              <div className="personal-expense-details">
+                <dl>
+                  <div><dt>{tx('Date')}</dt><dd>{formatDate(item.settlementDate)}</dd></div>
+                  <div><dt>{tx('Paid by')}</dt><dd>{item.paidBy}</dd></div>
+                  <div><dt>{tx('Paid to')}</dt><dd>{item.paidTo}</dd></div>
+                  <div><dt>{tx('Amount')}</dt><dd>{formatCurrency(item.amount)}</dd></div>
+                  <div><dt>{tx('Payment mode')}</dt><dd>{item.paymentMode || '-'}</dd></div>
+                  <div><dt>{tx('Notes')}</dt><dd>{item.notes || '-'}</dd></div>
+                  <div><dt>{tx('Status')}</dt><dd>{tx(item.reversed ? 'Reversed' : 'Recorded')}</dd></div>
+                </dl>
+              </div>
+            </details>
+          ))}
+          {!group.settlements?.length && <p className="empty-state">{tx('No settlements yet.')}</p>}
+        </div>
+        <div className="table-wrap shared-history-desktop-table">
           <table>
             <thead>
               <tr>
