@@ -1,0 +1,178 @@
+import { useEffect, useState } from 'react'
+import { Link, useNavigate, useParams, useLocation } from 'react-router-dom'
+import { toast } from 'react-toastify'
+import axios from '../../../api/client'
+import { useAuthStore } from '../../../store/authStore'
+import { Shell } from '../../DashboardRouter'
+import { buildChatGPTPrompt, parseChatGPTImport } from './chatgptWorkflow'
+import { NewsSceneImage, StoryboardPreview } from './StoryboardPreview'
+import { NewsExportPanel } from './NewsExportPanel'
+
+const base = '/news-studio/projects'
+const empty = { title: '', sourceText: '', sourceUrl: '', script: '', language: 'en', durationSeconds: 45, videoFormat: 'VERTICAL', scenes: [] }
+
+export const NewsStudio = () => {
+  const account = useAuthStore(state => state.currentAccount)
+  const { projectId } = useParams()
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const editor = Boolean(projectId) || pathname.endsWith('/new')
+  const allowed = account?.accountType === 'INDIVIDUAL'
+  const [projects, setProjects] = useState([])
+  const [form, setForm] = useState(empty)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [importText, setImportText] = useState('')
+  const [importError, setImportError] = useState('')
+  const [promptVisible, setPromptVisible] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const [imageIds, setImageIds] = useState([])
+  const [imageError, setImageError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    setImageIds([]); setImageError('')
+    if (allowed && projectId) axios.get(`${base}/${projectId}/images`)
+      .then(({ data }) => { if (active) setImageIds(data) })
+      .catch(() => { if (active) setImageError('Unable to load the image library. Reopen the project to retry.') })
+    return () => { active = false }
+  }, [allowed, account?.id, projectId])
+
+  useEffect(() => {
+    let active = true
+    setError('')
+    setForm(empty)
+    setImportText('')
+    setImportError('')
+    setPromptVisible(false)
+    setLoading(true)
+    if (!allowed || (editor && !projectId)) { setLoading(false); return () => { active = false } }
+    axios.get(projectId ? `${base}/${projectId}` : base)
+      .then(({ data }) => {
+        if (!active) return
+        if (projectId) setForm(Object.fromEntries(Object.keys(empty).map(key => [key, data[key] ?? empty[key]])))
+        else setProjects(data)
+      })
+      .catch(err => { if (active) setError(err.response?.data?.message || 'Unable to load news projects. Please try again.') })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [allowed, account?.id, editor, projectId])
+
+  const change = (key, value) => setForm(current => ({ ...current, [key]: value }))
+  const editScene = (index, key, value) => setForm(current => ({ ...current, scenes: current.scenes.map((scene, i) => i === index ? { ...scene, [key]: value } : scene) }))
+  const uploadImage = async (index, file) => {
+    if (!file) return
+    if (!projectId) { toast.error('Save the draft before uploading images'); return }
+    if (!['image/png', 'image/jpeg'].includes(file.type) || file.size > 2 * 1024 * 1024) { toast.error('Choose a PNG or JPEG up to 2 MB'); return }
+    setUploading(true)
+    try {
+      const data = new FormData(); data.append('file', file)
+      const response = await axios.post(`${base}/${projectId}/images`, data, { headers: { 'Content-Type': 'multipart/form-data' } })
+      editScene(index, 'imageId', response.data.id)
+      setImageIds(ids => [...ids, response.data.id])
+      toast.success('Image uploaded. Save the draft to keep its scene assignment.')
+    } catch (err) { toast.error(err.response?.data?.message || 'Unable to upload image') }
+    finally { setUploading(false) }
+  }
+  const deleteImage = async id => {
+    if (!window.confirm('Delete this image from the project and detach it from every scene?')) return
+    setUploading(true)
+    try {
+      await axios.delete(`${base}/${projectId}/images/${id}`)
+      setImageIds(ids => ids.filter(value => value !== id))
+      setForm(current => ({ ...current, scenes: current.scenes.map(scene => scene.imageId === id ? { ...scene, imageId: null } : scene) }))
+      toast.success('Image deleted')
+    } catch (err) { toast.error(err.response?.data?.message || 'Unable to delete image') }
+    finally { setUploading(false) }
+  }
+  const copyPrompt = async () => {
+    if (!form.sourceText.trim()) { toast.error('Add news source text first'); return }
+    setPromptVisible(true)
+    try { await navigator.clipboard.writeText(buildChatGPTPrompt(form)); toast.success('Prompt copied. Paste it into ChatGPT.') }
+    catch { toast.info('Select and copy the prompt shown below.') }
+  }
+  const importResponse = () => {
+    setImportError('')
+    try {
+      const result = parseChatGPTImport(importText, form.durationSeconds)
+      if ((form.script.trim() || form.scenes.length) && !window.confirm('Replace the current script and scenes with this import?')) return
+      setForm(current => ({ ...current, ...result }))
+      setImportText('')
+      toast.success('Imported. Review the facts, edit the scenes and save your draft.')
+    } catch (err) { setImportError(err.message) }
+  }
+  const save = async event => {
+    event?.preventDefault()
+    setSaving(true)
+    try {
+      if (form.scenes.length && form.scenes.reduce((sum, scene) => sum + Number(scene.durationSeconds), 0) !== Number(form.durationSeconds)) throw new Error('Scene durations must add up to the project duration')
+      const payload = { ...form, title: form.title.trim(), sourceText: form.sourceText.trim(), durationSeconds: Number(form.durationSeconds), sourceUrl: form.sourceUrl.trim() || null }
+      const { data } = projectId ? await axios.put(`${base}/${projectId}`, payload) : await axios.post(base, payload)
+      toast.success('News draft saved')
+      navigate(`/personal/news-studio/${data.id}`, { replace: true })
+      return data
+    } catch (err) { toast.error(err.response?.data?.message || err.message || 'Unable to save news draft'); return null }
+    finally { setSaving(false) }
+  }
+  const remove = async () => {
+    if (!window.confirm('Delete this news draft?')) return
+    setSaving(true)
+    try { await axios.delete(`${base}/${projectId}`); toast.success('News draft deleted'); navigate('/personal/news-studio') }
+    catch (err) { toast.error(err.response?.data?.message || 'Unable to delete news draft') }
+    finally { setSaving(false) }
+  }
+
+  return <Shell title="AI News Studio" eyebrow="Personal module" actions={allowed && <Link className="button-link" to={editor ? '/personal/news-studio' : '/personal/news-studio/new'}>{editor ? 'All projects' : 'New project'}</Link>}>
+    {!allowed ? <p>AI News Studio is available only for Individual accounts.</p> : <>
+      <section className="alert-panel"><strong>Create with your ChatGPT subscription</strong><p>Copy a prompt, import your storyboard, upload images, preview scenes and export with local narration. No paid API is required. Local tools run on the backend computer.</p></section>
+      {loading ? <p role="status">Loading news projects...</p> : error ? <p role="alert">{error}</p> : editor ?
+        <form className="form-panel" onSubmit={save}>
+          <h2>{projectId ? 'Edit news draft' : 'Create news draft'}</h2>
+          <fieldset disabled={saving || uploading} style={{ border: 0, padding: 0, margin: 0 }}>
+            <div className="form-grid">
+              <label>Project title<input required maxLength={160} value={form.title} onChange={e => change('title', e.target.value)} /></label>
+              <label>Source URL (optional)<input type="url" pattern="[Hh][Tt][Tt][Pp][Ss]?://.*" maxLength={2048} value={form.sourceUrl} onChange={e => change('sourceUrl', e.target.value)} placeholder="https://example.com/article" /></label>
+              <label>Language<select value={form.language} onChange={e => change('language', e.target.value)}><option value="en">English</option><option value="hi">Hindi</option><option value="mr">Marathi</option></select></label>
+              <label>Duration (seconds)<input type="number" required min={30} max={60} value={form.durationSeconds} onChange={e => change('durationSeconds', e.target.value)} /></label>
+              <label>Video format<select value={form.videoFormat} onChange={e => change('videoFormat', e.target.value)}><option value="VERTICAL">Vertical (9:16)</option><option value="LANDSCAPE">Landscape (16:9)</option></select></label>
+              <label className="document-wide">News source text<textarea rows={8} required maxLength={30000} value={form.sourceText} onChange={e => change('sourceText', e.target.value)} placeholder="Paste the news material here. Source links are saved as references; articles are not imported yet." /></label>
+              <label className="document-wide">Narration script (optional)<textarea rows={8} maxLength={15000} value={form.script} onChange={e => change('script', e.target.value)} placeholder="Write or edit your script. Check each claim against your source before producing a video." /></label>
+            </div>
+            <section aria-labelledby="chatgpt-workflow-title">
+              <h3 id="chatgpt-workflow-title">Use ChatGPT</h3>
+              <p>1. Copy the prompt. 2. Paste it into ChatGPT. 3. Paste its JSON storyboard or plain narration below. Your source text is included in the prompt; you choose what to share.</p>
+              <div className="form-actions"><button type="button" onClick={copyPrompt}>Copy ChatGPT prompt</button><a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a></div>
+              {promptVisible && <label>Prompt to copy<textarea readOnly rows={8} value={buildChatGPTPrompt(form)} onFocus={e => e.target.select()} /></label>}
+              <label>ChatGPT response<textarea rows={6} maxLength={120000} value={importText} onChange={e => setImportText(e.target.value)} placeholder="Paste JSON storyboard or plain narration text" /></label>
+              <button type="button" onClick={importResponse}>Import script/storyboard</button>
+              {importError && <p role="alert">{importError}</p>}
+              <p>Plain text replaces the script and clears existing scenes. Imports stay in this editor until you save the draft.</p>
+            </section>
+            <section aria-labelledby="news-scenes-title">
+              <h3 id="news-scenes-title">Storyboard scenes</h3>
+              {imageError && <p role="alert">{imageError}</p>}
+              <p>{form.scenes.length} scenes · {form.scenes.reduce((sum, scene) => sum + Number(scene.durationSeconds), 0)} / {form.durationSeconds} seconds. Script and scene narration are editable separately; keep them consistent.</p>
+              {form.scenes.map((scene, index) => <fieldset key={index} style={{ marginBottom: '1rem' }}><legend>Scene {index + 1}</legend>
+                <div className="form-grid">
+                  <label>Headline<input required maxLength={160} value={scene.headline} onChange={e => editScene(index, 'headline', e.target.value)} /></label>
+                  <label>Scene duration (seconds)<input required type="number" min={1} max={60} value={scene.durationSeconds} onChange={e => editScene(index, 'durationSeconds', Number(e.target.value))} /></label>
+                  <label>Narration<textarea required rows={3} maxLength={3000} value={scene.narration} onChange={e => editScene(index, 'narration', e.target.value)} /></label>
+                  <label>Illustrative image prompt<textarea rows={3} maxLength={2000} value={scene.visualPrompt} onChange={e => editScene(index, 'visualPrompt', e.target.value)} /></label>
+                  <div><label>Scene image (PNG/JPEG, up to 2 MB)<input type="file" accept="image/png,image/jpeg" disabled={!projectId || uploading} onChange={e => { uploadImage(index, e.target.files?.[0]); e.target.value = '' }} /></label><small>{projectId ? 'Use images you own or have permission to use. Maximum 4 million pixels.' : 'Save this draft first to enable uploads.'}</small><label>Choose uploaded image<select value={scene.imageId || ''} onChange={e => editScene(index, 'imageId', e.target.value ? Number(e.target.value) : null)}><option value="">No image</option>{imageIds.map(id => <option key={id} value={id}>Image {id}</option>)}</select></label>{scene.imageId && <div className="news-image-thumbnail"><NewsSceneImage projectId={projectId} imageId={scene.imageId} /></div>}</div>
+                </div>
+                <div className="form-actions"><button type="button" disabled={index === 0} onClick={() => { const scenes = [...form.scenes]; [scenes[index - 1], scenes[index]] = [scenes[index], scenes[index - 1]]; change('scenes', scenes) }}>Move up</button><button type="button" onClick={() => change('scenes', form.scenes.filter((_, i) => i !== index))}>Remove scene</button></div>
+              </fieldset>)}
+              <button type="button" disabled={form.scenes.length >= 20} onClick={() => change('scenes', [...form.scenes, { headline: '', narration: '', visualPrompt: '', durationSeconds: 5 }])}>Add scene</button>
+              {form.scenes.length > 0 && <button type="button" onClick={() => { const script = form.scenes.map(scene => scene.narration).join('\n\n'); if (script.length > 15000) { toast.error('Combined narration exceeds 15,000 characters'); return } if (form.script.trim() && !window.confirm('Replace the script with scene narration?')) return; change('script', script) }}>Use scene narration as script</button>}
+            </section>
+            {imageIds.length > 0 && <details><summary>Image library ({imageIds.length}/20)</summary><p>Images are stored immediately. Scene assignments are kept when you save the draft.</p><div className="news-scene-buttons">{imageIds.map(id => <div key={id}><div className="news-image-thumbnail"><NewsSceneImage projectId={projectId} imageId={id} /></div><button type="button" onClick={() => deleteImage(id)}>Delete image {id}</button></div>)}</div></details>}
+            {uploading && <p role="status">Uploading image...</p>}
+            <StoryboardPreview scenes={form.scenes} videoFormat={form.videoFormat} projectId={projectId} sourceUrl={form.sourceUrl} />
+            <NewsExportPanel projectId={projectId} language={form.language} hasScenes={form.scenes.length > 0} saveProject={() => save()} busy={saving || uploading} fingerprint={JSON.stringify(form)} />
+            <div className="form-actions"><button className="primary" type="submit">{saving ? 'Saving...' : 'Save draft'}</button>{projectId && <button type="button" className="danger" onClick={remove}>Delete draft</button>}</div>
+          </fieldset>
+        </form> : <section className="form-panel"><h2>Your projects</h2>{projects.length === 0 ? <p>No news projects yet. Create your first draft to get started.</p> : <ul>{projects.map(project => <li key={project.id}><Link to={`/personal/news-studio/${project.id}`}>{project.title}</Link> — Draft · {project.durationSeconds}s · {project.language.toUpperCase()}</li>)}</ul>}</section>}
+    </>}
+  </Shell>
+}

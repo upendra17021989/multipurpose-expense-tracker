@@ -1,0 +1,28 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest'
+import { buildChatGPTPrompt, parseChatGPTImport } from './chatgptWorkflow'
+
+const scene = { headline: 'Headline', narration: 'Source-based narration', visualPrompt: 'Illustrative city skyline', durationSeconds: 45 }
+describe('ChatGPT copy and import workflow', () => {
+  it('builds a source-bound prompt with the selected settings', () => {
+    const prompt = buildChatGPTPrompt({ title: 'Daily news', sourceText: 'Original report', sourceUrl: 'https://example.com', language: 'hi', durationSeconds: 45, videoFormat: 'VERTICAL' })
+    for (const value of ['Hindi', '45 seconds', '9:16', 'Original report', 'https://example.com', 'only facts']) expect(prompt).toContain(value)
+  })
+  it('accepts fenced JSON and derives missing full narration', () => {
+    expect(parseChatGPTImport('```json\n' + JSON.stringify({ scenes: [scene] }) + '\n```', 45)).toEqual({ script: scene.narration, scenes: [scene] })
+  })
+  it('accepts plain narration and explicitly clears scenes', () => {
+    expect(parseChatGPTImport(' News narration ', 45)).toEqual({ script: 'News narration', scenes: [] })
+  })
+  it('rejects malformed JSON, invalid scene types and duration mismatch', () => {
+    expect(() => parseChatGPTImport('{broken', 45)).toThrow('Invalid JSON')
+    expect(() => parseChatGPTImport(JSON.stringify({ scenes: [{ ...scene, headline: 3 }] }), 45)).toThrow('headline')
+    expect(() => parseChatGPTImport(JSON.stringify({ scenes: [{ ...scene, durationSeconds: 44 }] }), 45)).toThrow('total 45')
+    expect(() => parseChatGPTImport(JSON.stringify({ scenes: [null] }), 45)).toThrow('invalid scene')
+  })
+  it('rejects oversized text, too many scenes and noninteger timings', () => {
+    expect(() => parseChatGPTImport('a'.repeat(15001), 45)).toThrow('15,000')
+    expect(() => parseChatGPTImport(JSON.stringify({ scenes: Array(21).fill(scene) }), 45)).toThrow('1–20')
+    expect(() => parseChatGPTImport(JSON.stringify({ scenes: [{ ...scene, durationSeconds: 4.5 }] }), 45)).toThrow('whole number')
+  })
+})

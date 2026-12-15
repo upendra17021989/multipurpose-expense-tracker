@@ -39,6 +39,10 @@ multipurpose-expense-tracker/
     └── .gitignore
 ```
 
+## AI News Studio
+
+Individual accounts can manage news video drafts at `/personal/news-studio`, copy a prompt into ChatGPT, and import scripts or JSON storyboards. Scenes support private images, timeline preview, local narration and MP4/WAV/SRT export with progress and cancellation. See [local export setup](docs/AI_NEWS_STUDIO_SETUP.md) and the [implementation plan](docs/AI_NEWS_STUDIO_PLAN.md). Automatic AI script generation remains optional future work; no paid API is required.
+
 ## Site assistant
 
 Signed-in users can open `/assistant` using **Ask assistant** for site help with source links and monthly personal expense summaries. Help search works without AI credentials; semantic retrieval and generated answers are opt-in through server configuration. See [setup instructions](docs/RAG_SETUP.md) and the [phased implementation plan](docs/RAG_IMPLEMENTATION_PLAN.md). Private document retrieval and other-module live summaries are planned for later phases.

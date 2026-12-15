@@ -15,7 +15,8 @@ export const ACCOUNT_NAVIGATION = {
         { label: 'Shared Expenses', to: '/personal/shared-expenses' },
         { label: 'Friends', to: '/personal/friends' },
         { label: 'Documents', to: '/personal/documents' },
-        { label: 'Tasks', to: '/personal/todos' }
+        { label: 'Tasks', to: '/personal/todos' },
+        { label: 'AI News Studio', to: '/personal/news-studio' }
       ]
     }
   ],

@@ -24,6 +24,7 @@ import { SharedExpenseGroup } from './pages/personal/SharedExpenseGroup'
 import { SharedExpenseFriends } from './pages/personal/SharedExpenseFriends'
 import { MyDocumentsFull as MyDocuments } from './pages/personal/MyDocumentsFull'
 import { PersonalTodos } from './pages/personal/PersonalTodos'
+import { NewsStudio } from './pages/personal/news-studio/NewsStudio'
 import { PersonalExpenses } from './pages/personal/PersonalExpenses'
 import { FlatList } from './pages/society/FlatList'
 import { FlatForm } from './pages/society/FlatForm'
@@ -100,6 +101,9 @@ function App() {
         <AppLockOverlay />
         <AssistantLauncher />
         <Routes>
+          <Route path="/personal/news-studio" element={<ProtectedRoute><NewsStudio /></ProtectedRoute>} />
+          <Route path="/personal/news-studio/new" element={<ProtectedRoute><NewsStudio /></ProtectedRoute>} />
+          <Route path="/personal/news-studio/:projectId" element={<ProtectedRoute><NewsStudio /></ProtectedRoute>} />
           <Route path="/assistant" element={<ProtectedRoute><Assistant /></ProtectedRoute>} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
