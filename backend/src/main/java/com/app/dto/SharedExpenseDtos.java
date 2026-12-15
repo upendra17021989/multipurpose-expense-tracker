@@ -18,5 +18,6 @@ public final class SharedExpenseDtos { private SharedExpenseDtos() {}
  @Value @Builder public static class ItemDto { Long id; String itemName; BigDecimal quantity; BigDecimal unitPrice; BigDecimal amount; }
  @Value @Builder public static class ExpenseDto { Long id; String description; String category; LocalDate expenseDate; BigDecimal totalAmount; SharedSplitType splitType; String paidBy; List<ExpensePayerDto> payers; List<ItemDto> items; Boolean reversed; }
  @Value @Builder public static class ActivityDto { Long id; String activityType; String message; String actorName; LocalDateTime createdAt; }
- @Value @Builder public static class GroupDto { Long id; String name; Boolean active; List<MemberDto> members; List<ExpenseDto> expenses; List<BalanceDto> balances; List<ActivityDto> activities; }
+ @Value @Builder public static class SettlementDto { Long id; String paidBy; String paidTo; BigDecimal amount; LocalDate settlementDate; String paymentMode; String notes; Boolean reversed; }
+ @Value @Builder public static class GroupDto { Long id; String name; Boolean active; List<MemberDto> members; List<ExpenseDto> expenses; List<BalanceDto> balances; List<SettlementDto> settlements; List<ActivityDto> activities; }
 }

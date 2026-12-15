@@ -494,6 +494,20 @@ public class SharedExpenseService {
         .members(md)
         .expenses(ed)
         .balances(bd)
+        .settlements(detail
+            ? settlements.findByGroupIdOrderBySettlementDateDescIdDesc(g.getId()).stream()
+                .map(x -> SettlementDto.builder()
+                    .id(x.getId())
+                    .paidBy(x.getPaidBy().getMemberName())
+                    .paidTo(x.getPaidTo().getMemberName())
+                    .amount(x.getAmount())
+                    .settlementDate(x.getSettlementDate())
+                    .paymentMode(x.getPaymentMode())
+                    .notes(x.getNotes())
+                    .reversed(x.getReversed())
+                    .build())
+                .toList()
+            : List.of())
         .activities(ad)
         .build();
   }
