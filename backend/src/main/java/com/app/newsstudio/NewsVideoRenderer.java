@@ -15,6 +15,9 @@ import java.util.function.*;
 
 @Component
 public class NewsVideoRenderer {
+    private record VideoCaption(double start, double end, String text) {}
+    private record VideoScene(String headline, int durationSeconds, String imageFile, List<VideoCaption> captions) {}
+    private record VideoInput(String videoFormat, int durationSeconds, String source, List<VideoScene> scenes) {}
     private final NewsLocalTools tools;
     public NewsVideoRenderer(NewsLocalTools tools) { this.tools = tools; }
 
@@ -22,6 +25,8 @@ public class NewsVideoRenderer {
         var frames = new StringBuilder("ffconcat version 1.0\n");
         var audio = new StringBuilder("ffconcat version 1.0\n");
         var captions = new StringBuilder();
+        boolean remotion = tools.usesRemotion();
+        List<VideoScene> videoScenes = new ArrayList<>();
         int number = 0, subtitle = 1;
         double offset = 0;
         String lastFrame = null;
@@ -30,6 +35,7 @@ public class NewsVideoRenderer {
         for (int i = 0; i < snapshot.scenes().size(); i++) {
             if (stop.getAsBoolean()) throw new java.util.concurrent.CancellationException();
             var scene = snapshot.scenes().get(i);
+            List<VideoCaption> videoCaptions = new ArrayList<>();
             progress.accept(5 + i * 80 / snapshot.scenes().size(), "Narrating scene " + (i + 1));
             Path text = folder.resolve("speech-" + i + ".txt"), raw = folder.resolve("raw-" + i + ".wav");
             Files.writeString(text, scene.narration());
@@ -50,21 +56,38 @@ public class NewsVideoRenderer {
             for (int c = 0; c < chunks.size(); c++) {
                 double seconds = (spoken / speed) * chunks.get(c).length() / characters;
                 if (c == chunks.size() - 1) seconds = scene.durationSeconds() - within;
-                String name = "frame-" + number++ + ".png";
-                draw(snapshot, scene, chunks.get(c), folder, name, i + 1);
-                frames.append("file '").append(name).append("'\nduration ").append(decimal(seconds)).append('\n');
+                if (remotion) {
+                    videoCaptions.add(new VideoCaption(within, within + seconds, chunks.get(c)));
+                } else {
+                    String name = "frame-" + number++ + ".png";
+                    draw(snapshot, scene, chunks.get(c), folder, name, i + 1);
+                    frames.append("file '").append(name).append("'\nduration ").append(decimal(seconds)).append('\n');
+                    lastFrame = name;
+                }
                 captions.append(subtitle++).append('\n').append(timestamp(offset + within)).append(" --> ").append(timestamp(offset + within + seconds)).append('\n').append(chunks.get(c)).append("\n\n");
-                within += seconds; lastFrame = name;
+                within += seconds;
             }
+            if (remotion) videoScenes.add(new VideoScene(scene.headline(), scene.durationSeconds(), scene.imageFile(), videoCaptions));
             offset += scene.durationSeconds();
         }
-        frames.append("file '").append(lastFrame).append("'\n");
-        Files.writeString(folder.resolve("frames.txt"), frames);
+        if (!remotion) {
+            frames.append("file '").append(lastFrame).append("'\n");
+            Files.writeString(folder.resolve("frames.txt"), frames);
+        }
         Files.writeString(folder.resolve("audio.txt"), audio);
         Files.writeString(folder.resolve("captions.srt"), captions);
-        progress.accept(88, "Encoding MP4 and narration download");
+        if (remotion) {
+            progress.accept(86, "Rendering animated scenes with Remotion");
+            tools.renderRemotion(new VideoInput(snapshot.videoFormat(), snapshot.durationSeconds(), sourceHost(snapshot.sourceUrl()), videoScenes), folder, stop);
+        }
+        progress.accept(95, "Encoding MP4 and narration download");
         tools.run(List.of(tools.ffmpeg(), "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-f", "concat", "-safe", "1", "-i", "audio.txt", "-c:a", "pcm_s16le", "narration.wav"), folder, folder.resolve("narration.log"), 60, stop);
-        tools.run(List.of(tools.ffmpeg(), "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-f", "concat", "-safe", "1", "-i", "frames.txt", "-i", "narration.wav", "-t", Integer.toString(snapshot.durationSeconds()), "-r", "25", "-c:v", "libx264", "-threads", "2", "-preset", "ultrafast", "-crf", "23", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "video.mp4"), folder, folder.resolve("video.log"), 240, stop);
+        var encode = new ArrayList<>(List.of(tools.ffmpeg(), "-hide_banner", "-loglevel", "error", "-nostdin", "-y"));
+        encode.addAll(remotion ? List.of("-i", "remotion.mp4") : List.of("-f", "concat", "-safe", "1", "-i", "frames.txt"));
+        encode.addAll(List.of("-i", "narration.wav", "-t", Integer.toString(snapshot.durationSeconds())));
+        encode.addAll(remotion ? List.of("-c:v", "copy") : List.of("-r", "25", "-c:v", "libx264", "-threads", "2", "-preset", "ultrafast", "-crf", "23", "-pix_fmt", "yuv420p"));
+        encode.addAll(List.of("-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "video.mp4"));
+        tools.run(encode, folder, folder.resolve("video.log"), 240, stop);
         if (!Files.isRegularFile(folder.resolve("video.mp4")) || Files.size(folder.resolve("video.mp4")) == 0) throw new ValidationException("Renderer produced no video");
     }
 
@@ -96,6 +119,12 @@ public class NewsVideoRenderer {
     }
     private static String decimal(double value) { return String.format(Locale.ROOT, "%.6f", value); }
 
+    private static String sourceHost(String url) {
+        if (url == null || url.isBlank()) return "";
+        try { return Objects.toString(java.net.URI.create(url).getHost(), ""); }
+        catch (IllegalArgumentException ignored) { return ""; }
+    }
+
     private void draw(NewsRenderSnapshot snapshot, NewsRenderSnapshot.Scene scene, String caption, Path folder, String file, int number) throws Exception {
         boolean vertical = snapshot.videoFormat().equals("VERTICAL");
         int w = vertical ? 720 : 1280, h = vertical ? 1280 : 720;
@@ -118,8 +147,7 @@ public class NewsVideoRenderer {
             g.setColor(Color.WHITE); g.setFont(new Font("SansSerif", Font.BOLD, 22)); g.drawString("NEWS • " + number, pad + 12, h / 2 + 53);
             drawText(g, scene.headline(), pad, h / 2 + 92, w - pad * 2, new Font("SansSerif", Font.BOLD, vertical ? 36 : 32), vertical ? 4 : 2);
             drawText(g, caption, pad, vertical ? h - 280 : h - 150, w - pad * 2, new Font("SansSerif", Font.PLAIN, vertical ? 30 : 28), vertical ? 5 : 3);
-            String source = "";
-            try { source = java.net.URI.create(snapshot.sourceUrl()).getHost(); } catch (Exception ignored) { }
+            String source = sourceHost(snapshot.sourceUrl());
             g.setColor(new Color(215, 225, 240)); g.setFont(new Font("SansSerif", Font.PLAIN, 17));
             g.drawString("Synthetic narration • Illustrative visuals", pad, h - 48);
             drawText(g, source == null || source.isBlank() ? "Review source material before sharing" : "Source: " + source, pad, h - 27, w - pad * 2, g.getFont(), 1);

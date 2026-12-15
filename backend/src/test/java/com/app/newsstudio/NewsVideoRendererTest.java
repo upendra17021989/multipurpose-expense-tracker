@@ -32,6 +32,10 @@ class NewsVideoRendererTest {
     @Test @EnabledIfSystemProperty(named = "news.render.integration", matches = "true")
     void rendersRealLocalNarrationAndDecodableMp4() throws Exception {
         var tools = new NewsLocalTools("", "", "windows", "target/news-render-smoke", new ObjectMapper());
+        String remotionScript = System.getenv("NEWS_STUDIO_REMOTION_SCRIPT");
+        if (remotionScript != null && !remotionScript.isBlank()) {
+            org.springframework.test.util.ReflectionTestUtils.setField(tools, "remotionScript", remotionScript);
+        }
         assertTrue(tools.readiness().ready(), tools.readiness().message());
         assertTrue(tools.readiness().languages().contains("en"));
         var renderer = new NewsVideoRenderer(tools);
@@ -46,6 +50,7 @@ class NewsVideoRendererTest {
                 List.of(new NewsRenderSnapshot.Scene("Local news studio is ready", "This is a local narration and video export check. No external AI service is used.", 15, "image-0.png"),
                     new NewsRenderSnapshot.Scene("Review sources before sharing", "Review the facts and images before publishing your news video. This voice is generated on this computer.", 15, null)));
             renderer.render(snapshot, folder, () -> false, (percent, message) -> {});
+            if (tools.usesRemotion()) assertTrue(Files.size(folder.resolve("remotion.mp4")) > 0);
             assertTrue(Files.size(folder.resolve("video.mp4")) > 10000);
             assertTrue(Files.readString(folder.resolve("captions.srt")).contains("00:00:30,000"));
             try (var stream = AudioSystem.getAudioInputStream(folder.resolve("narration.wav").toFile())) {

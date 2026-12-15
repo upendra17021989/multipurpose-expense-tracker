@@ -1,5 +1,18 @@
 const languages = { en: 'English', hi: 'Hindi', mr: 'Marathi' }
 
+export function buildStoryboardTemplate(duration) {
+  const seconds = Number(duration)
+  const total = Number.isInteger(seconds) && seconds >= 30 && seconds <= 60 ? seconds : 45
+  const sceneSeconds = Math.floor(total / 3)
+  const scenes = ['Opening', 'Main update', 'Closing'].map((headline, index) => ({
+    headline,
+    narration: 'Replace this with the words spoken in this scene.',
+    visualPrompt: 'Describe the image for this scene, or use an empty string.',
+    durationSeconds: sceneSeconds + (index < total % 3 ? 1 : 0),
+  }))
+  return JSON.stringify({ scenes }, null, 2)
+}
+
 export function buildChatGPTPrompt(project) {
   return `Create a sourced news video storyboard in ${languages[project.language] || 'English'}.
 Target: ${project.durationSeconds} seconds, ${project.videoFormat === 'VERTICAL' ? '9:16 vertical' : '16:9 landscape'}.

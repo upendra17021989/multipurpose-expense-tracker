@@ -4,7 +4,7 @@ import { toast } from 'react-toastify'
 import axios from '../../../api/client'
 import { useAuthStore } from '../../../store/authStore'
 import { Shell } from '../../DashboardRouter'
-import { buildChatGPTPrompt, parseChatGPTImport } from './chatgptWorkflow'
+import { buildChatGPTPrompt, buildStoryboardTemplate, parseChatGPTImport } from './chatgptWorkflow'
 import { NewsSceneImage, StoryboardPreview } from './StoryboardPreview'
 import { NewsExportPanel } from './NewsExportPanel'
 
@@ -125,6 +125,16 @@ export const NewsStudio = () => {
 
   const sceneSeconds = form.scenes.reduce((sum, scene) => sum + Number(scene.durationSeconds), 0)
   const remainingSeconds = Number(form.durationSeconds) - sceneSeconds
+  const storyboardTemplate = buildStoryboardTemplate(form.durationSeconds)
+  const copyStoryboardTemplate = async () => {
+    try {
+      await navigator.clipboard.writeText(storyboardTemplate)
+      toast.success('Storyboard JSON template copied')
+    } catch {
+      toast.info('Select and copy the JSON template shown below.')
+    }
+  }
+
   const moveScene = (index, offset) => {
     const scenes = [...form.scenes]
     const nextIndex = index + offset
@@ -154,6 +164,12 @@ export const NewsStudio = () => {
               <p>1. Copy the prompt. 2. Paste it into ChatGPT. 3. Paste its JSON storyboard or plain narration below. Your source text is included in the prompt; you choose what to share.</p>
               <div className="form-actions"><button type="button" onClick={copyPrompt}>Copy ChatGPT prompt</button><a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a></div>
               {promptVisible && <label>Prompt to copy<textarea readOnly rows={8} value={buildChatGPTPrompt(form)} onFocus={e => e.target.select()} /></label>}
+              <details className="news-storyboard-template">
+                <summary>Storyboard JSON template</summary>
+                <p>Replace the sample text with your scene content. Keep the scene durations equal to the project duration. The importer combines the scene narrations into a full script.</p>
+                <textarea aria-label="Storyboard JSON template" readOnly rows={12} value={storyboardTemplate} onFocus={e => e.target.select()} />
+                <button type="button" onClick={copyStoryboardTemplate}>Copy JSON template</button>
+              </details>
               <label>ChatGPT response<textarea rows={6} maxLength={120000} value={importText} onChange={e => setImportText(e.target.value)} placeholder="Paste JSON storyboard or plain narration text" /></label>
               <button type="button" onClick={importResponse}>Import script/storyboard</button>
               {importError && <p role="alert">{importError}</p>}

@@ -16,6 +16,8 @@ public class NewsLocalTools {
     private final String speechEngine;
     private final Path root;
     private final ObjectMapper mapper;
+    @Value("${app.news-studio.remotion-script:}")
+    private String remotionScript = "";
     private volatile Readiness cached;
     private volatile long checkedAt;
     private boolean scriptReady;
@@ -41,6 +43,14 @@ public class NewsLocalTools {
     }
     public Path root() { return root; }
     public String ffmpeg() { return ffmpeg; }
+    public boolean usesRemotion() { return !remotionScript.isBlank(); }
+
+    public void renderRemotion(Object input, Path folder, BooleanSupplier cancelled) throws Exception {
+        Path manifest = folder.resolve("remotion-input.json");
+        mapper.writeValue(manifest.toFile(), input);
+        run(List.of("node", Path.of(remotionScript).toAbsolutePath().toString(), manifest.toString()),
+            folder, folder.resolve("remotion.log"), 420, cancelled);
+    }
 
     private synchronized Path speechScript() throws java.io.IOException {
         Files.createDirectories(root);
@@ -77,8 +87,18 @@ public class NewsLocalTools {
                 }
             }
         } catch (Exception ignored) { }
-        String message = !video ? "FFmpeg is unavailable. Install tools/news-video dependencies or configure NEWS_STUDIO_FFMPEG on the backend host." : languages.isEmpty() ? "No supported local speech voice found. Configure Windows installed voices or eSpeak NG on the backend host." : "Local rendering ready. Available narration languages: " + String.join(", ", languages);
-        cached = new Readiness(video && !languages.isEmpty(), video, List.copyOf(languages), message);
+        boolean remotionReady = true;
+        if (usesRemotion()) {
+            try {
+                remotionReady = Files.isRegularFile(Path.of(remotionScript));
+                if (remotionReady) run(List.of("node", "--version"), root, root.resolve("node-check.log"), 10, () -> false);
+            } catch (Exception ignored) { remotionReady = false; }
+        }
+        String message = !video ? "FFmpeg is unavailable. Install tools/news-video dependencies or configure NEWS_STUDIO_FFMPEG on the backend host."
+            : !remotionReady ? "Remotion needs Node.js and a valid NEWS_STUDIO_REMOTION_SCRIPT path."
+            : languages.isEmpty() ? "No supported local speech voice found. Configure Windows installed voices or eSpeak NG on the backend host."
+            : (usesRemotion() ? "Remotion rendering configured. " : "Local rendering ready. ") + "Available narration languages: " + String.join(", ", languages);
+        cached = new Readiness(video && remotionReady && !languages.isEmpty(), video, List.copyOf(languages), message);
         checkedAt = System.currentTimeMillis();
         return cached;
     }
