@@ -12,3 +12,118 @@
 .news-scene-buttons button[aria-pressed="true"] { outline: 2px solid #4585d7; }
 .news-image-thumbnail { width: 140px; height: 100px; border-radius: 8px; overflow: hidden; margin: .5rem 0; }
 .news-export-job { padding: 1rem 0; border-top: 1px solid #8c9aaf55; }
+.news-storyboard {
+  display: grid;
+  gap: .85rem;
+  margin-block: 1.5rem;
+}
+
+.news-storyboard-heading,
+.news-scene-card-heading,
+.news-scene-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  flex-wrap: wrap;
+}
+
+.news-storyboard-heading :is(h3, p),
+.news-scene-card-heading h4,
+.news-storyboard-timing,
+.news-storyboard-empty {
+  margin: 0;
+}
+
+.news-storyboard-progress {
+  width: 100%;
+  height: .5rem;
+  accent-color: #4585d7;
+}
+
+.news-storyboard-timing {
+  font-size: .875rem;
+}
+
+.news-scene-card,
+.news-storyboard-empty {
+  min-width: 0;
+  padding: clamp(.75rem, 2vw, 1.25rem);
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: .85rem;
+}
+
+.news-scene-card-heading {
+  margin-bottom: .85rem;
+}
+
+.news-scene-card-body,
+.news-scene-title-fields {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.news-scene-media,
+.news-scene-fields {
+  display: grid;
+  align-content: start;
+  gap: .65rem;
+  min-width: 0;
+}
+
+.news-scene-media input[type="file"] {
+  width: 100%;
+}
+
+.news-scene-still {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 8rem;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: .6rem;
+  background: #142235;
+  color: #eef5ff;
+}
+
+.news-scene-still.landscape {
+  aspect-ratio: 16 / 9;
+}
+
+.news-scene-still .news-scene-image {
+  position: absolute;
+  inset: 0;
+  object-fit: contain;
+}
+
+.news-scene-duration {
+  position: absolute;
+  right: .5rem;
+  bottom: .5rem;
+  padding: .2rem .45rem;
+  border-radius: .35rem;
+  background: #101826;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+.news-scene-fields summary {
+  cursor: pointer;
+}
+
+.news-scene-fields details textarea {
+  width: 100%;
+  margin-top: .5rem;
+}
+
+@media (min-width: 48rem) {
+  .news-scene-card-body {
+    grid-template-columns: minmax(10rem, 15rem) minmax(0, 1fr);
+  }
+
+  .news-scene-title-fields {
+    grid-template-columns: minmax(0, 1fr) 7rem;
+  }
+}

@@ -123,6 +123,16 @@ export const NewsStudio = () => {
     finally { setSaving(false) }
   }
 
+  const sceneSeconds = form.scenes.reduce((sum, scene) => sum + Number(scene.durationSeconds), 0)
+  const remainingSeconds = Number(form.durationSeconds) - sceneSeconds
+  const moveScene = (index, offset) => {
+    const scenes = [...form.scenes]
+    const nextIndex = index + offset
+    scenes[index] = form.scenes[nextIndex]
+    scenes[nextIndex] = form.scenes[index]
+    change('scenes', scenes)
+  }
+
   return <Shell title="AI News Studio" eyebrow="Personal module" actions={allowed && <Link className="button-link" to={editor ? '/personal/news-studio' : '/personal/news-studio/new'}>{editor ? 'All projects' : 'New project'}</Link>}>
     {!allowed ? <p>AI News Studio is available only for Individual accounts.</p> : <>
       <section className="alert-panel"><strong>Create with your ChatGPT subscription</strong><p>Copy a prompt, import your storyboard, upload images, preview scenes and export with local narration. No paid API is required. Local tools run on the backend computer.</p></section>
@@ -149,21 +159,52 @@ export const NewsStudio = () => {
               {importError && <p role="alert">{importError}</p>}
               <p>Plain text replaces the script and clears existing scenes. Imports stay in this editor until you save the draft.</p>
             </section>
-            <section aria-labelledby="news-scenes-title">
-              <h3 id="news-scenes-title">Storyboard scenes</h3>
-              {imageError && <p role="alert">{imageError}</p>}
-              <p>{form.scenes.length} scenes · {form.scenes.reduce((sum, scene) => sum + Number(scene.durationSeconds), 0)} / {form.durationSeconds} seconds. Script and scene narration are editable separately; keep them consistent.</p>
-              {form.scenes.map((scene, index) => <fieldset key={index} style={{ marginBottom: '1rem' }}><legend>Scene {index + 1}</legend>
-                <div className="form-grid">
-                  <label>Headline<input required maxLength={160} value={scene.headline} onChange={e => editScene(index, 'headline', e.target.value)} /></label>
-                  <label>Scene duration (seconds)<input required type="number" min={1} max={60} value={scene.durationSeconds} onChange={e => editScene(index, 'durationSeconds', Number(e.target.value))} /></label>
-                  <label>Narration<textarea required rows={3} maxLength={3000} value={scene.narration} onChange={e => editScene(index, 'narration', e.target.value)} /></label>
-                  <label>Illustrative image prompt<textarea rows={3} maxLength={2000} value={scene.visualPrompt} onChange={e => editScene(index, 'visualPrompt', e.target.value)} /></label>
-                  <div><label>Scene image (PNG/JPEG, up to 2 MB)<input type="file" accept="image/png,image/jpeg" disabled={!projectId || uploading} onChange={e => { uploadImage(index, e.target.files?.[0]); e.target.value = '' }} /></label><small>{projectId ? 'Use images you own or have permission to use. Maximum 4 million pixels.' : 'Save this draft first to enable uploads.'}</small><label>Choose uploaded image<select value={scene.imageId || ''} onChange={e => editScene(index, 'imageId', e.target.value ? Number(e.target.value) : null)}><option value="">No image</option>{imageIds.map(id => <option key={id} value={id}>Image {id}</option>)}</select></label>{scene.imageId && <div className="news-image-thumbnail"><NewsSceneImage projectId={projectId} imageId={scene.imageId} /></div>}</div>
+            <section className="news-storyboard" aria-labelledby="news-scenes-title">
+              <div className="news-storyboard-heading">
+                <div>
+                  <h3 id="news-scenes-title">Storyboard scenes</h3>
+                  <p>{form.scenes.length} {form.scenes.length === 1 ? 'scene' : 'scenes'} · {sceneSeconds} / {form.durationSeconds} seconds</p>
                 </div>
-                <div className="form-actions"><button type="button" disabled={index === 0} onClick={() => { const scenes = [...form.scenes]; [scenes[index - 1], scenes[index]] = [scenes[index], scenes[index - 1]]; change('scenes', scenes) }}>Move up</button><button type="button" onClick={() => change('scenes', form.scenes.filter((_, i) => i !== index))}>Remove scene</button></div>
-              </fieldset>)}
-              <button type="button" disabled={form.scenes.length >= 20} onClick={() => change('scenes', [...form.scenes, { headline: '', narration: '', visualPrompt: '', durationSeconds: 5 }])}>Add scene</button>
+                <button className="primary" type="button" disabled={form.scenes.length >= 20} onClick={() => change('scenes', [...form.scenes, { headline: '', narration: '', visualPrompt: '', durationSeconds: Math.max(1, Math.min(60, remainingSeconds || 5)) }])}>+ Add scene</button>
+              </div>
+              <progress className="news-storyboard-progress" aria-label="Storyboard duration" value={sceneSeconds} max={Number(form.durationSeconds) || 1} />
+              <p className="news-storyboard-timing">{remainingSeconds > 0 ? `${remainingSeconds}s left to fill` : remainingSeconds < 0 ? `${-remainingSeconds}s over the project duration` : 'Scene timing matches the project duration'}</p>
+              {imageError && <p role="alert">{imageError}</p>}
+              {!form.scenes.length && <p className="news-storyboard-empty">Add your first scene or import a storyboard above.</p>}
+              {form.scenes.map((scene, index) => <article key={index} className="news-scene-card" aria-labelledby={`news-scene-${index}`}>
+                <header className="news-scene-card-heading">
+                  <h4 id={`news-scene-${index}`}>Scene {index + 1}</h4>
+                  <div className="news-scene-actions">
+                    <button type="button" disabled={index === 0} aria-label={`Move scene ${index + 1} up`} onClick={() => moveScene(index, -1)}>↑</button>
+                    <button type="button" disabled={index === form.scenes.length - 1} aria-label={`Move scene ${index + 1} down`} onClick={() => moveScene(index, 1)}>↓</button>
+                    <button type="button" aria-label={`Remove scene ${index + 1}`} onClick={() => change('scenes', form.scenes.filter((_, i) => i !== index))}>Remove</button>
+                  </div>
+                </header>
+                <div className="news-scene-card-body">
+                  <div className="news-scene-media">
+                    <div className={`news-scene-still ${form.videoFormat === 'LANDSCAPE' ? 'landscape' : ''}`}>
+                      {(scene.imageId || projectId) ? <NewsSceneImage projectId={projectId} imageId={scene.imageId} /> : <span className="news-image-placeholder">No image yet</span>}
+                      <span className="news-scene-duration">{scene.durationSeconds}s</span>
+                    </div>
+                    {projectId ? <>
+                      <label>Upload image<input type="file" accept="image/png,image/jpeg" onChange={e => { uploadImage(index, e.target.files?.[0]); e.target.value = '' }} /></label>
+                      <small>PNG or JPEG. Up to 2 MB and 4 million pixels. Use images you have permission to use.</small>
+                      {(imageIds.length > 0 || scene.imageId) && <label>Project image<select value={scene.imageId || ''} onChange={e => editScene(index, 'imageId', e.target.value ? Number(e.target.value) : null)}><option value="">No image</option>{imageIds.map(id => <option key={id} value={id}>Image {id}</option>)}</select></label>}
+                    </> : <small>Save the draft to enable image uploads.</small>}
+                  </div>
+                  <div className="news-scene-fields">
+                    <div className="news-scene-title-fields">
+                      <label>Headline<input required maxLength={160} value={scene.headline} onChange={e => editScene(index, 'headline', e.target.value)} /></label>
+                      <label>Duration (s)<input required type="number" min={1} max={60} value={scene.durationSeconds} onChange={e => editScene(index, 'durationSeconds', Number(e.target.value))} /></label>
+                    </div>
+                    <label>Narration<textarea required rows={4} maxLength={3000} value={scene.narration} onChange={e => editScene(index, 'narration', e.target.value)} /></label>
+                    <details>
+                      <summary>Image prompt</summary>
+                      <textarea aria-label={`Image prompt for scene ${index + 1}`} rows={3} maxLength={2000} value={scene.visualPrompt} onChange={e => editScene(index, 'visualPrompt', e.target.value)} />
+                    </details>
+                  </div>
+                </div>
+              </article>)}
               {form.scenes.length > 0 && <button type="button" onClick={() => { const script = form.scenes.map(scene => scene.narration).join('\n\n'); if (script.length > 15000) { toast.error('Combined narration exceeds 15,000 characters'); return } if (form.script.trim() && !window.confirm('Replace the script with scene narration?')) return; change('script', script) }}>Use scene narration as script</button>}
             </section>
             {imageIds.length > 0 && <details><summary>Image library ({imageIds.length}/20)</summary><p>Images are stored immediately. Scene assignments are kept when you save the draft.</p><div className="news-scene-buttons">{imageIds.map(id => <div key={id}><div className="news-image-thumbnail"><NewsSceneImage projectId={projectId} imageId={id} /></div><button type="button" onClick={() => deleteImage(id)}>Delete image {id}</button></div>)}</div></details>}
