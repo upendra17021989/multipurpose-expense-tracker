@@ -1,5 +1,5 @@
 import React from 'react'
-import { AbsoluteFill, Img, Sequence, interpolate, useCurrentFrame, useVideoConfig } from 'remotion'
+import { AbsoluteFill, Audio, Img, Sequence, interpolate, useCurrentFrame, useVideoConfig } from 'remotion'
 
 export const NEWS_FPS = 25
 export const sceneFrames = seconds => Math.max(0, Math.round((Number(seconds) || 0) * NEWS_FPS))
@@ -41,6 +41,7 @@ export function NewsComposition({ scenes, source = '', ProjectImage, projectId }
     start += duration
     if (duration < 1) return null
     return <Sequence key={index} from={from} durationInFrames={duration} name={scene.headline || `Scene ${index + 1}`}>
+      {scene.previewAudio && <Audio src={scene.previewAudio.url} playbackRate={scene.previewAudio.rate} pauseWhenBuffering />}
       <SceneVisual scene={scene} index={index} source={source} ProjectImage={ProjectImage} projectId={projectId} />
     </Sequence>
   })

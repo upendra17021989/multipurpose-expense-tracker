@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Player } from '@remotion/player'
 import axios from '../../../api/client'
 import { NewsComposition, NEWS_FPS, newsDimensions, sceneFrames } from './NewsComposition'
+import { narrationError, requestNarrationPreview } from './requestNarrationPreview'
 import './newsStudio.css'
 
 export function NewsSceneImage({ projectId, imageId }) {
@@ -32,8 +33,57 @@ export function NewsSceneImage({ projectId, imageId }) {
     <span className="news-image-placeholder">{failed ? 'Image unavailable' : imageId ? 'Loading image...' : 'Add a scene image'}</span>
 }
 
-export function StoryboardPreview({ scenes, videoFormat, projectId, sourceUrl }) {
+export function StoryboardPreview({ scenes, videoFormat, projectId, sourceUrl, language }) {
   const player = useRef(null)
+  const pending = useRef(null)
+  const [narration, setNarration] = useState(null)
+  const fingerprint = JSON.stringify([projectId, language, scenes.map(scene => [scene.narration, scene.durationSeconds])])
+  const currentNarration = narration?.fingerprint === fingerprint ? narration : null
+
+  useEffect(() => () => {
+    if (pending.current?.fingerprint !== fingerprint) return
+    const { controller, clips } = pending.current
+    pending.current = null
+    controller.abort()
+    clips.forEach(clip => URL.revokeObjectURL(clip.url))
+  }, [fingerprint])
+
+  const validScenes = scenes.length > 0 && scenes.every(scene => scene.narration?.trim() &&
+    Number.isInteger(scene.durationSeconds) && scene.durationSeconds >= 1 && scene.durationSeconds <= 60)
+
+  async function generateNarration() {
+    if (!projectId || !validScenes || pending.current) return
+    player.current?.pause()
+    const controller = new AbortController()
+    const clips = []
+    pending.current = { fingerprint, controller, clips }
+
+    for (const [index, scene] of scenes.entries()) {
+      setNarration({ fingerprint, progress: `Generating narration for scene ${index + 1} of ${scenes.length}…` })
+      try {
+        const { audio, seconds, timing } = await requestNarrationPreview(projectId, language, scene, controller.signal)
+        if (controller.signal.aborted) return
+        if (timing === 'overrun') {
+          throw new Error('Shorten the narration or give this scene more time.')
+        }
+        if (!Number.isFinite(seconds) || seconds <= 0 || !['fits', 'accelerated'].includes(timing)) {
+          throw new Error('Narration timing is unavailable. Try generating the preview again.')
+        }
+        clips.push({ url: URL.createObjectURL(audio), rate: Math.max(1, seconds / scene.durationSeconds) })
+      } catch (error) {
+        const message = error.response ? await narrationError(error) : error.message
+        if (controller.signal.aborted) return
+        clips.forEach(clip => URL.revokeObjectURL(clip.url))
+        pending.current = null
+        setNarration({ fingerprint, error: `Scene ${index + 1}. ${message}` })
+        return
+      }
+    }
+    player.current?.pause()
+    player.current?.seekTo(0)
+    setNarration({ fingerprint, clips })
+  }
+
   let total = 0
   const positions = scenes.map(scene => {
     const position = total
@@ -45,14 +95,21 @@ export function StoryboardPreview({ scenes, videoFormat, projectId, sourceUrl })
   const { width, height } = newsDimensions(videoFormat)
   let source = ''
   try { source = new URL(sourceUrl).hostname } catch { /* Optional reference. */ }
-  const previewScenes = scenes.map(scene => ({
+  const previewScenes = scenes.map((scene, index) => ({
     ...scene,
+    previewAudio: currentNarration?.clips?.[index],
     captions: [{ start: 0, end: scene.durationSeconds, text: scene.narration?.slice(0, 90) }],
   }))
 
   return <section className="news-preview-panel" aria-label="Storyboard preview">
     <h3>Storyboard preview</h3>
-    <p>Silent preview. Timed captions and narration are generated during export.</p>
+    {!projectId ? <p>Save the draft to enable narrated playback.</p> : <>
+      {!currentNarration?.clips && <button type="button" onClick={generateNarration} disabled={!validScenes || Boolean(currentNarration?.progress)}>Generate preview narration</button>}
+      {!validScenes && <p>Set a valid duration and add narration for each scene.</p>}
+      {currentNarration?.progress && <p role="status">{currentNarration.progress}</p>}
+      {currentNarration?.error && <p role="alert">{currentNarration.error}</p>}
+      {currentNarration?.clips && <p role="status">Narration is ready. Press play to hear it with the storyboard.</p>}
+    </>}
     <Player
       key={`${projectId}-${videoFormat}-${total}`}
       ref={player}
@@ -63,6 +120,7 @@ export function StoryboardPreview({ scenes, videoFormat, projectId, sourceUrl })
       compositionHeight={height}
       fps={NEWS_FPS}
       controls
+      showVolumeControls={Boolean(currentNarration?.clips)}
       style={{ display: 'block', margin: '1rem auto', width: width < height ? 'min(100%, 340px)' : 'min(100%, 760px)' }}
     />
     <div className="news-scene-buttons">

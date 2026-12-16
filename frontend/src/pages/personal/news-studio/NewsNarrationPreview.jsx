@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import axios from '../../../api/client'
+import { narrationError, requestNarrationPreview } from './requestNarrationPreview'
 
 const timingMessages = {
   fits: 'This narration fits.',
@@ -26,28 +26,18 @@ export function NewsNarrationPreview({ projectId, language, narration, durationS
     setError('')
     setLoading(true)
     try {
-      const { data, headers } = await axios.post(
-        `/news-studio/projects/${projectId}/narration-preview`,
-        { language, narration, durationSeconds },
-        { responseType: 'blob', signal: controller.signal, timeout: 90000 },
-      )
+      const { audio, seconds, timing } = await requestNarrationPreview(
+        projectId, language, { narration, durationSeconds }, controller.signal)
       if (controller.signal.aborted) return
       if (audioUrl.current) URL.revokeObjectURL(audioUrl.current)
-      audioUrl.current = URL.createObjectURL(data)
+      audioUrl.current = URL.createObjectURL(audio)
       setPreview({
         url: audioUrl.current,
-        seconds: Number(headers['x-narration-seconds'] ?? NaN),
-        timing: headers['x-narration-timing'],
+        seconds,
+        timing,
       })
     } catch (err) {
-      let message = 'Unable to preview narration. Check the local tools and try again.'
-      if (err.response?.data instanceof Blob) {
-        try {
-          message = JSON.parse(await err.response.data.text()).message || message
-        } catch {
-          // Keep the fallback for non-JSON responses.
-        }
-      }
+      const message = await narrationError(err)
       if (!controller.signal.aborted) setError(message)
     } finally {
       request.current = null

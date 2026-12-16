@@ -238,7 +238,7 @@ export const NewsStudio = () => {
             </section>
             {imageIds.length > 0 && <details><summary>Image library ({imageIds.length}/20)</summary><p>Images are stored immediately. Scene assignments are kept when you save the draft.</p><div className="news-scene-buttons">{imageIds.map(id => <div key={id}><div className="news-image-thumbnail"><NewsSceneImage projectId={projectId} imageId={id} /></div><button type="button" onClick={() => deleteImage(id)}>Delete image {id}</button></div>)}</div></details>}
             {uploading && <p role="status">Uploading image...</p>}
-            <StoryboardPreview scenes={form.scenes} videoFormat={form.videoFormat} projectId={projectId} sourceUrl={form.sourceUrl} />
+            <StoryboardPreview scenes={form.scenes} videoFormat={form.videoFormat} projectId={projectId} sourceUrl={form.sourceUrl} language={form.language} />
             <NewsExportPanel projectId={projectId} language={form.language} hasScenes={form.scenes.length > 0} saveProject={() => save()} busy={saving || uploading} fingerprint={JSON.stringify(form)} />
             <div className="form-actions"><button className="primary" type="submit">{saving ? 'Saving...' : 'Save draft'}</button>{projectId && <button type="button" className="danger" onClick={remove}>Delete draft</button>}</div>
           </fieldset>
