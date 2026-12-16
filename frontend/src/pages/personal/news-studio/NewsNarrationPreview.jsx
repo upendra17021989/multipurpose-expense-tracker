@@ -7,12 +7,17 @@ const timingMessages = {
   overrun: 'Too long to export. Shorten the narration or give this scene more time.',
 }
 
-export function NewsNarrationPreview({ projectId, language, narration, durationSeconds, sceneNumber }) {
+export function NewsNarrationPreview({ projectId, language, narration, durationSeconds, sceneNumber, active }) {
   const [preview, setPreview] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const request = useRef(null)
   const audioUrl = useRef(null)
+  const player = useRef(null)
+
+  useEffect(() => {
+    if (!active) player.current?.pause()
+  }, [active])
 
   useEffect(() => () => {
     request.current?.abort()
@@ -56,7 +61,7 @@ export function NewsNarrationPreview({ projectId, language, narration, durationS
         {Number.isFinite(preview.seconds) && `${preview.seconds.toFixed(1)}s spoken at natural speed · ${durationSeconds}s scene. `}
         {timingMessages[preview.timing]}
       </p>
-      <audio controls src={preview.url} aria-label={`Scene ${sceneNumber} narration at natural speed`} />
+      <audio ref={player} controls src={preview.url} aria-label={`Scene ${sceneNumber} narration at natural speed`} />
     </>}
   </div>
 }

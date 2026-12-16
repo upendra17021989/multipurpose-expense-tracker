@@ -55,6 +55,27 @@
   font-size: .875rem;
 }
 
+.news-scene-tabs {
+  display: flex;
+  gap: .375rem;
+  overflow-x: auto;
+  padding: .25rem;
+}
+
+.news-scene-tabs button {
+  flex: 0 0 auto;
+}
+
+.news-scene-tabs button[aria-selected="true"] {
+  border-color: currentColor;
+  box-shadow: inset 0 -3px #4585d7;
+  font-weight: 700;
+}
+
+.news-scene-card[hidden] {
+  display: none;
+}
+
 .news-scene-card,
 .news-storyboard-empty {
   min-width: 0;

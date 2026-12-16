@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useLocation } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import axios from '../../../api/client'
@@ -30,6 +30,17 @@ export const NewsStudio = () => {
   const [uploading, setUploading] = useState(false)
   const [imageIds, setImageIds] = useState([])
   const [imageError, setImageError] = useState('')
+  const [activeScene, setActiveScene] = useState(0)
+  const editorForm = useRef(null)
+  const pendingSceneFocus = useRef(null)
+
+  useEffect(() => {
+    const field = pendingSceneFocus.current
+    if (!field || field.closest('[hidden]')) return
+    pendingSceneFocus.current = null
+    field.focus()
+    field.reportValidity()
+  }, [activeScene])
 
   useEffect(() => {
     let active = true
@@ -44,6 +55,8 @@ export const NewsStudio = () => {
     let active = true
     setError('')
     setForm(empty)
+    setActiveScene(0)
+    pendingSceneFocus.current = null
     setImportText('')
     setImportError('')
     setPromptVisible(false)
@@ -99,6 +112,7 @@ export const NewsStudio = () => {
       const result = parseChatGPTImport(importText, form.durationSeconds, form.language)
       if ((form.script.trim() || form.scenes.length) && !window.confirm('Replace the current script and scenes with this import?')) return
       setForm(current => ({ ...current, ...result }))
+      setActiveScene(0)
       setImportText('')
       toast.success('Imported. Review the facts, edit the scenes and save your draft.')
     } catch (err) { setImportError(err.message) }
@@ -108,6 +122,7 @@ export const NewsStudio = () => {
       const scenes = splitScriptIntoScenes(form.script, form.durationSeconds, form.language)
       if (form.scenes.length && !window.confirm('Replace the current scenes with scenes from the full script?')) return
       change('scenes', scenes)
+      setActiveScene(0)
       toast.success('Scenes created. Review the headlines and check narration timing.')
     } catch (err) { toast.error(err.message) }
   }
@@ -150,13 +165,39 @@ export const NewsStudio = () => {
     scenes[index] = form.scenes[nextIndex]
     scenes[nextIndex] = form.scenes[index]
     change('scenes', scenes)
+    setActiveScene(nextIndex)
+  }
+
+  const switchSceneWithKeyboard = (event, index) => {
+    const count = form.scenes.length
+    const next = {
+      ArrowLeft: (index + count - 1) % count,
+      ArrowRight: (index + 1) % count,
+      Home: 0,
+      End: count - 1,
+    }[event.key]
+    if (next === undefined) return
+    event.preventDefault()
+    setActiveScene(next)
+    document.getElementById(`news-scene-tab-${next}`)?.focus()
+  }
+
+  const revealInvalidScene = event => {
+    const panel = event.target.closest('[role="tabpanel"][hidden]')
+    if (!panel) return
+    event.preventDefault()
+    const firstInvalid = editorForm.current.querySelector('input:invalid, select:invalid, textarea:invalid')
+    if (event.target === firstInvalid) {
+      pendingSceneFocus.current = event.target
+      setActiveScene(Number(panel.dataset.sceneIndex))
+    }
   }
 
   return <Shell title="AI News Studio" eyebrow="Personal module" actions={allowed && <Link className="button-link" to={editor ? '/personal/news-studio' : '/personal/news-studio/new'}>{editor ? 'All projects' : 'New project'}</Link>}>
     {!allowed ? <p>AI News Studio is available only for Individual accounts.</p> : <>
       <section className="alert-panel"><strong>Create with your ChatGPT subscription</strong><p>Copy a prompt, import your storyboard, upload images, preview scenes and export with local narration. No paid API is required. Local tools run on the backend computer.</p></section>
       {loading ? <p role="status">Loading news projects...</p> : error ? <p role="alert">{error}</p> : editor ?
-        <form className="form-panel" onSubmit={save}>
+        <form ref={editorForm} className="form-panel" onSubmit={save} onInvalidCapture={revealInvalidScene}>
           <h2>{projectId ? 'Edit news draft' : 'Create news draft'}</h2>
           <fieldset disabled={saving || uploading} style={{ border: 0, padding: 0, margin: 0 }}>
             <div className="form-grid">
@@ -193,19 +234,33 @@ export const NewsStudio = () => {
                   <h3 id="news-scenes-title">Storyboard scenes</h3>
                   <p>{form.scenes.length} {form.scenes.length === 1 ? 'scene' : 'scenes'} · {sceneSeconds} / {form.durationSeconds} seconds</p>
                 </div>
-                <button className="primary" type="button" disabled={form.scenes.length >= 20} onClick={() => change('scenes', [...form.scenes, { headline: '', narration: '', visualPrompt: '', durationSeconds: Math.max(1, Math.min(60, remainingSeconds || 5)) }])}>+ Add scene</button>
+                <button className="primary" type="button" disabled={form.scenes.length >= 20} onClick={() => {
+                  setActiveScene(form.scenes.length)
+                  change('scenes', [...form.scenes, { headline: '', narration: '', visualPrompt: '', durationSeconds: Math.max(1, Math.min(60, remainingSeconds || 5)) }])
+                }}>+ Add scene</button>
               </div>
               <progress className="news-storyboard-progress" aria-label="Storyboard duration" value={sceneSeconds} max={Number(form.durationSeconds) || 1} />
               <p className="news-storyboard-timing">{remainingSeconds > 0 ? `${remainingSeconds}s left to fill` : remainingSeconds < 0 ? `${-remainingSeconds}s over the project duration` : 'Scene timing matches the project duration'}</p>
               {imageError && <p role="alert">{imageError}</p>}
               {!form.scenes.length && <p className="news-storyboard-empty">Add your first scene or import a storyboard above.</p>}
-              {form.scenes.map((scene, index) => <article key={index} className="news-scene-card" aria-labelledby={`news-scene-${index}`}>
+              {form.scenes.length > 0 && <div className="news-scene-tabs" role="tablist" aria-label="Storyboard scenes">
+                {form.scenes.map((scene, index) => <button key={index} id={`news-scene-tab-${index}`} type="button" role="tab"
+                  aria-selected={activeScene === index} aria-controls={`news-scene-panel-${index}`} tabIndex={activeScene === index ? 0 : -1}
+                  title={scene.headline || undefined} onClick={() => setActiveScene(index)} onKeyDown={event => switchSceneWithKeyboard(event, index)}>
+                  Scene {index + 1}
+                </button>)}
+              </div>}
+              {form.scenes.map((scene, index) => <article key={index} className="news-scene-card" role="tabpanel" id={`news-scene-panel-${index}`}
+                aria-labelledby={`news-scene-tab-${index}`} hidden={activeScene !== index} data-scene-index={index}>
                 <header className="news-scene-card-heading">
                   <h4 id={`news-scene-${index}`}>Scene {index + 1}</h4>
                   <div className="news-scene-actions">
                     <button type="button" disabled={index === 0} aria-label={`Move scene ${index + 1} up`} onClick={() => moveScene(index, -1)}>↑</button>
                     <button type="button" disabled={index === form.scenes.length - 1} aria-label={`Move scene ${index + 1} down`} onClick={() => moveScene(index, 1)}>↓</button>
-                    <button type="button" aria-label={`Remove scene ${index + 1}`} onClick={() => change('scenes', form.scenes.filter((_, i) => i !== index))}>Remove</button>
+                    <button type="button" aria-label={`Remove scene ${index + 1}`} onClick={() => {
+                      setActiveScene(Math.max(0, Math.min(index, form.scenes.length - 2)))
+                      change('scenes', form.scenes.filter((_, i) => i !== index))
+                    }}>Remove</button>
                   </div>
                 </header>
                 <div className="news-scene-card-body">
@@ -226,7 +281,7 @@ export const NewsStudio = () => {
                       <label>Duration (s)<input required type="number" min={1} max={60} value={scene.durationSeconds} onChange={e => editScene(index, 'durationSeconds', Number(e.target.value))} /></label>
                     </div>
                     <label>Narration<textarea required rows={4} maxLength={3000} value={scene.narration} onChange={e => editScene(index, 'narration', e.target.value)} /></label>
-                    <NewsNarrationPreview key={JSON.stringify([projectId, form.language, scene.narration, scene.durationSeconds])} projectId={projectId} language={form.language} narration={scene.narration} durationSeconds={scene.durationSeconds} sceneNumber={index + 1} />
+                    <NewsNarrationPreview key={JSON.stringify([projectId, form.language, scene.narration, scene.durationSeconds])} projectId={projectId} language={form.language} narration={scene.narration} durationSeconds={scene.durationSeconds} sceneNumber={index + 1} active={activeScene === index} />
                     <details>
                       <summary>Image prompt</summary>
                       <textarea aria-label={`Image prompt for scene ${index + 1}`} rows={3} maxLength={2000} value={scene.visualPrompt} onChange={e => editScene(index, 'visualPrompt', e.target.value)} />
@@ -239,7 +294,7 @@ export const NewsStudio = () => {
             {imageIds.length > 0 && <details><summary>Image library ({imageIds.length}/20)</summary><p>Images are stored immediately. Scene assignments are kept when you save the draft.</p><div className="news-scene-buttons">{imageIds.map(id => <div key={id}><div className="news-image-thumbnail"><NewsSceneImage projectId={projectId} imageId={id} /></div><button type="button" onClick={() => deleteImage(id)}>Delete image {id}</button></div>)}</div></details>}
             {uploading && <p role="status">Uploading image...</p>}
             <StoryboardPreview scenes={form.scenes} videoFormat={form.videoFormat} projectId={projectId} sourceUrl={form.sourceUrl} language={form.language} />
-            <NewsExportPanel projectId={projectId} language={form.language} hasScenes={form.scenes.length > 0} saveProject={() => save()} busy={saving || uploading} fingerprint={JSON.stringify(form)} />
+            <NewsExportPanel projectId={projectId} language={form.language} hasScenes={form.scenes.length > 0} saveProject={() => editorForm.current?.reportValidity() ? save() : null} busy={saving || uploading} fingerprint={JSON.stringify(form)} />
             <div className="form-actions"><button className="primary" type="submit">{saving ? 'Saving...' : 'Save draft'}</button>{projectId && <button type="button" className="danger" onClick={remove}>Delete draft</button>}</div>
           </fieldset>
         </form> : <section className="form-panel"><h2>Your projects</h2>{projects.length === 0 ? <p>No news projects yet. Create your first draft to get started.</p> : <ul>{projects.map(project => <li key={project.id}><Link to={`/personal/news-studio/${project.id}`}>{project.title}</Link> — Draft · {project.durationSeconds}s · {project.language.toUpperCase()}</li>)}</ul>}</section>}
