@@ -13,7 +13,14 @@ public class NewsExportController {
     private final NewsProjectService projects;
     private final NewsLocalTools tools;
     public record StartRequest(boolean approved, @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.PositiveOrZero Long expectedRevision) {}
-    @GetMapping("/readiness") public NewsLocalTools.Readiness ready(@AuthenticationPrincipal UserPrincipal user, @PathVariable Long projectId) { projects.get(user.getAccountId(), projectId); return tools.readiness(); }
+    public record ExportReadiness(boolean ready, boolean ffmpeg, java.util.List<String> languages, String message, String renderer) {}
+    @GetMapping("/readiness")
+    public ExportReadiness ready(@AuthenticationPrincipal UserPrincipal user, @PathVariable Long projectId) {
+        projects.get(user.getAccountId(), projectId);
+        var readiness = tools.readiness();
+        return new ExportReadiness(readiness.ready(), readiness.ffmpeg(), readiness.languages(), readiness.message(),
+            tools.usesRemotion() ? "REMOTION" : "STATIC");
+    }
     @GetMapping public java.util.List<NewsExport> list(@AuthenticationPrincipal UserPrincipal user, @PathVariable Long projectId) { return service.list(user.getAccountId(), projectId); }
     @PostMapping public ResponseEntity<NewsExport> start(@AuthenticationPrincipal UserPrincipal user, @PathVariable Long projectId, @jakarta.validation.Valid @RequestBody StartRequest request) { return ResponseEntity.accepted().body(service.start(user.getAccountId(), projectId, request.approved(), request.expectedRevision())); }
     @PostMapping("/{id}/cancel") public NewsExport cancel(@AuthenticationPrincipal UserPrincipal user, @PathVariable Long projectId, @PathVariable String id) { return service.cancel(user.getAccountId(), projectId, id); }

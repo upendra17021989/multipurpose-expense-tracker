@@ -27,13 +27,64 @@ ${project.sourceText}
 END SOURCE DATA`
 }
 
-export function parseChatGPTImport(value, duration) {
+export function splitScriptIntoScenes(value, duration, language = 'en') {
+  const script = value.trim()
+  const seconds = Number(duration)
+  if (!script || script.length > 15000) throw new Error('Enter a script of 1 to 15,000 characters.')
+  if (!Number.isInteger(seconds) || seconds < 30 || seconds > 60) throw new Error('Set a whole project duration from 30 to 60 seconds.')
+
+  const segmenter = new Intl.Segmenter(language, { granularity: 'sentence' })
+  const targetLength = Math.min(3000, Math.max(120, Math.ceil(script.length / 3)))
+  const sentences = []
+  for (const { segment } of segmenter.segment(script)) {
+    let sentence = segment.trim()
+    while (sentence.length > 3000) {
+      const prefix = sentence.slice(0, 3000)
+      const whitespace = /\s\S*$/.exec(prefix)?.index ?? 0
+      const boundary = whitespace > 1500 ? whitespace : prefix.replace(/[\uD800-\uDBFF]$/, '').length
+      sentences.push(sentence.slice(0, boundary).trimEnd())
+      sentence = sentence.slice(boundary).trimStart()
+    }
+    if (sentence) sentences.push(sentence)
+  }
+
+  const narrations = []
+  let current = ''
+  for (const sentence of sentences) {
+    if (current && current.length + 1 + sentence.length > targetLength) {
+      narrations.push(current)
+      current = ''
+    }
+    current = current ? `${current} ${sentence}` : sentence
+  }
+  if (current) narrations.push(current)
+
+  const totalLength = narrations.reduce((sum, narration) => sum + narration.length, 0)
+  const remaining = seconds - narrations.length
+  let lengthSoFar = 0
+  let allocated = 0
+  return narrations.map((narration, index) => {
+    lengthSoFar += narration.length
+    const nextAllocation = Math.floor(remaining * lengthSoFar / totalLength)
+    const durationSeconds = 1 + nextAllocation - allocated
+    allocated = nextAllocation
+    const headline = narration.split(/\s+/).slice(0, 7).join(' ')
+    return {
+      headline: headline.length <= 160 ? headline : `${headline.slice(0, 158).trimEnd()}…`,
+      narration,
+      durationSeconds,
+      visualPrompt: '',
+    }
+  })
+}
+
+export function parseChatGPTImport(value, duration, language) {
   if (!value.trim()) throw new Error('Paste a script or storyboard first.')
   if (value.length > 120000) throw new Error('Import is too large. Maximum 120,000 characters.')
   const text = value.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim()
   if (!text.startsWith('{') && !text.startsWith('[')) {
     if (text.length > 15000) throw new Error('Script must be at most 15,000 characters.')
-    return { script: text, scenes: [] }
+    return { script: text, scenes: splitScriptIntoScenes(text, duration, language) }
   }
   let data
   try { data = JSON.parse(text) } catch { throw new Error('Invalid JSON. Copy the complete ChatGPT response, or paste plain narration text.') }

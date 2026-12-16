@@ -4,6 +4,7 @@ import com.app.exception.ValidationException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import javax.sound.sampled.AudioSystem;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
@@ -11,6 +12,7 @@ import java.util.function.BooleanSupplier;
 
 @Component
 public class NewsLocalTools {
+    static final double MAX_NARRATION_SPEED = 1.35;
     private final String ffmpeg;
     private final String speechCommand;
     private final String speechEngine;
@@ -108,6 +110,16 @@ public class NewsLocalTools {
             ? List.of(speechCommand, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", speechScript().toString(), "-TextPath", text.toString(), "-OutputPath", wave.toString(), "-Language", language)
             : List.of(speechCommand, "-v", language, "-s", "155", "-f", text.toString(), "-w", wave.toString());
         run(args, directory, directory.resolve("speech.log"), 120, cancelled);
+    }
+
+    public double synthesize(String language, String narration, Path text, Path wave, BooleanSupplier cancelled) throws Exception {
+        Files.writeString(text, narration.strip());
+        speak(language, text, wave, wave.getParent(), cancelled);
+        try (var stream = AudioSystem.getAudioInputStream(wave.toFile())) {
+            double seconds = stream.getFrameLength() / (double) stream.getFormat().getFrameRate();
+            if (Double.isFinite(seconds) && seconds > 0) return seconds;
+        }
+        throw new ValidationException("Local voice produced no audio. Check the scene narration.");
     }
 
     public void run(List<String> command, Path directory, Path log, int timeoutSeconds, BooleanSupplier cancelled) throws Exception {

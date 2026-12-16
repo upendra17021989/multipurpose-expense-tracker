@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { buildChatGPTPrompt, parseChatGPTImport } from './chatgptWorkflow'
+import { buildChatGPTPrompt, parseChatGPTImport, splitScriptIntoScenes } from './chatgptWorkflow'
 
 const scene = { headline: 'Headline', narration: 'Source-based narration', visualPrompt: 'Illustrative city skyline', durationSeconds: 45 }
 describe('ChatGPT copy and import workflow', () => {
@@ -11,8 +11,28 @@ describe('ChatGPT copy and import workflow', () => {
   it('accepts fenced JSON and derives missing full narration', () => {
     expect(parseChatGPTImport('```json\n' + JSON.stringify({ scenes: [scene] }) + '\n```', 45)).toEqual({ script: scene.narration, scenes: [scene] })
   })
-  it('accepts plain narration and explicitly clears scenes', () => {
-    expect(parseChatGPTImport(' News narration ', 45)).toEqual({ script: 'News narration', scenes: [] })
+  it('turns a plain narration import into a timed scene', () => {
+    expect(parseChatGPTImport(' News narration ', 45)).toEqual({
+      script: 'News narration',
+      scenes: [{ headline: 'News narration', narration: 'News narration', visualPrompt: '', durationSeconds: 45 }],
+    })
+  })
+  it('preserves sentence order and allocates the full duration in whole seconds', () => {
+    const sentences = Array.from({ length: 12 }, (_, index) => `Update ${index + 1} is ready for review by the news desk.`)
+    const scenes = splitScriptIntoScenes(sentences.join(' '), 37)
+    expect(scenes.length).toBeGreaterThan(1)
+    expect(scenes.map(item => item.narration).join(' ')).toBe(sentences.join(' '))
+    expect(scenes.every(item => Number.isInteger(item.durationSeconds) && item.durationSeconds > 0)).toBe(true)
+    expect(scenes.reduce((sum, item) => sum + item.durationSeconds, 0)).toBe(37)
+  })
+  it('rejects scene generation with an invalid duration', () => {
+    expect(() => splitScriptIntoScenes('A news update.', 29)).toThrow('30 to 60 seconds')
+  })
+  it('splits a long passage without sentence punctuation within scene limits', () => {
+    const text = 'news update '.repeat(1000).trim()
+    const scenes = splitScriptIntoScenes(text, 45)
+    expect(scenes.every(item => item.narration.length <= 3000)).toBe(true)
+    expect(scenes.map(item => item.narration).join(' ')).toBe(text)
   })
   it('rejects malformed JSON, invalid scene types and duration mismatch', () => {
     expect(() => parseChatGPTImport('{broken', 45)).toThrow('Invalid JSON')

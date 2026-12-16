@@ -4,9 +4,10 @@ import { toast } from 'react-toastify'
 import axios from '../../../api/client'
 import { useAuthStore } from '../../../store/authStore'
 import { Shell } from '../../DashboardRouter'
-import { buildChatGPTPrompt, buildStoryboardTemplate, parseChatGPTImport } from './chatgptWorkflow'
+import { buildChatGPTPrompt, buildStoryboardTemplate, parseChatGPTImport, splitScriptIntoScenes } from './chatgptWorkflow'
 import { NewsSceneImage, StoryboardPreview } from './StoryboardPreview'
 import { NewsExportPanel } from './NewsExportPanel'
+import { NewsNarrationPreview } from './NewsNarrationPreview'
 
 const base = '/news-studio/projects'
 const empty = { title: '', sourceText: '', sourceUrl: '', script: '', language: 'en', durationSeconds: 45, videoFormat: 'VERTICAL', scenes: [] }
@@ -95,12 +96,20 @@ export const NewsStudio = () => {
   const importResponse = () => {
     setImportError('')
     try {
-      const result = parseChatGPTImport(importText, form.durationSeconds)
+      const result = parseChatGPTImport(importText, form.durationSeconds, form.language)
       if ((form.script.trim() || form.scenes.length) && !window.confirm('Replace the current script and scenes with this import?')) return
       setForm(current => ({ ...current, ...result }))
       setImportText('')
       toast.success('Imported. Review the facts, edit the scenes and save your draft.')
     } catch (err) { setImportError(err.message) }
+  }
+  const splitScript = () => {
+    try {
+      const scenes = splitScriptIntoScenes(form.script, form.durationSeconds, form.language)
+      if (form.scenes.length && !window.confirm('Replace the current scenes with scenes from the full script?')) return
+      change('scenes', scenes)
+      toast.success('Scenes created. Review the headlines and check narration timing.')
+    } catch (err) { toast.error(err.message) }
   }
   const save = async event => {
     event?.preventDefault()
@@ -157,7 +166,10 @@ export const NewsStudio = () => {
               <label>Duration (seconds)<input type="number" required min={30} max={60} value={form.durationSeconds} onChange={e => change('durationSeconds', e.target.value)} /></label>
               <label>Video format<select value={form.videoFormat} onChange={e => change('videoFormat', e.target.value)}><option value="VERTICAL">Vertical (9:16)</option><option value="LANDSCAPE">Landscape (16:9)</option></select></label>
               <label className="document-wide">News source text<textarea rows={8} required maxLength={30000} value={form.sourceText} onChange={e => change('sourceText', e.target.value)} placeholder="Paste the news material here. Source links are saved as references; articles are not imported yet." /></label>
-              <label className="document-wide">Narration script (optional)<textarea rows={8} maxLength={15000} value={form.script} onChange={e => change('script', e.target.value)} placeholder="Write or edit your script. Check each claim against your source before producing a video." /></label>
+              <div className="document-wide">
+                <label>Full script (optional)<textarea rows={8} maxLength={15000} value={form.script} onChange={e => change('script', e.target.value)} placeholder="Write or paste your script to create scenes." /></label>
+                <button type="button" onClick={splitScript} disabled={!form.script.trim()}>Split script into scenes</button>
+              </div>
             </div>
             <section aria-labelledby="chatgpt-workflow-title">
               <h3 id="chatgpt-workflow-title">Use ChatGPT</h3>
@@ -173,7 +185,7 @@ export const NewsStudio = () => {
               <label>ChatGPT response<textarea rows={6} maxLength={120000} value={importText} onChange={e => setImportText(e.target.value)} placeholder="Paste JSON storyboard or plain narration text" /></label>
               <button type="button" onClick={importResponse}>Import script/storyboard</button>
               {importError && <p role="alert">{importError}</p>}
-              <p>Plain text replaces the script and clears existing scenes. Imports stay in this editor until you save the draft.</p>
+              <p>Plain narration creates scenes with suggested durations. Imports stay in this editor until you save the draft.</p>
             </section>
             <section className="news-storyboard" aria-labelledby="news-scenes-title">
               <div className="news-storyboard-heading">
@@ -214,6 +226,7 @@ export const NewsStudio = () => {
                       <label>Duration (s)<input required type="number" min={1} max={60} value={scene.durationSeconds} onChange={e => editScene(index, 'durationSeconds', Number(e.target.value))} /></label>
                     </div>
                     <label>Narration<textarea required rows={4} maxLength={3000} value={scene.narration} onChange={e => editScene(index, 'narration', e.target.value)} /></label>
+                    <NewsNarrationPreview key={JSON.stringify([projectId, form.language, scene.narration, scene.durationSeconds])} projectId={projectId} language={form.language} narration={scene.narration} durationSeconds={scene.durationSeconds} sceneNumber={index + 1} />
                     <details>
                       <summary>Image prompt</summary>
                       <textarea aria-label={`Image prompt for scene ${index + 1}`} rows={3} maxLength={2000} value={scene.visualPrompt} onChange={e => editScene(index, 'visualPrompt', e.target.value)} />

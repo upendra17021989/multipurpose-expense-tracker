@@ -60,6 +60,7 @@ export function NewsExportPanel({ projectId, language, hasScenes, saveProject, b
     <h3 id="news-export-title">Narration and MP4 export</h3>
     {!projectId ? <p>Save this draft to enable local export.</p> : <>
       <p>{readiness?.message || toolsError || 'Checking local rendering tools...'}</p>
+      {readiness?.renderer && <p>MP4 export uses {readiness.renderer === 'REMOTION' ? 'the animated Remotion template' : 'the static news-card template'}. The storyboard preview shows the animated template.</p>}
       {readiness && !readiness.languages.includes(language) && <p role="alert">No installed narration voice for the selected language. Select an available language or install a matching voice on the backend computer.</p>}
       <p>Export saves your current edits and uses scene narration in scene order. The separate full script is not spoken. Captions use approximate timings. Exports have their own saved version and expire after 24 hours.</p>
       <label><input type="checkbox" checked={approved} onChange={e => setApproved(e.target.checked)} disabled={working || busy} /> I reviewed the scene narration and have permission to use the images.</label>

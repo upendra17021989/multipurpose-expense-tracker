@@ -3,7 +3,6 @@ package com.app.newsstudio;
 import com.app.exception.ValidationException;
 import org.springframework.stereotype.Component;
 import javax.imageio.ImageIO;
-import javax.sound.sampled.AudioSystem;
 import java.awt.*;
 import java.awt.font.*;
 import java.awt.image.BufferedImage;
@@ -38,15 +37,9 @@ public class NewsVideoRenderer {
             List<VideoCaption> videoCaptions = new ArrayList<>();
             progress.accept(5 + i * 80 / snapshot.scenes().size(), "Narrating scene " + (i + 1));
             Path text = folder.resolve("speech-" + i + ".txt"), raw = folder.resolve("raw-" + i + ".wav");
-            Files.writeString(text, scene.narration());
-            tools.speak(snapshot.language(), text, raw, folder, stop);
-            double spoken;
-            try (var stream = AudioSystem.getAudioInputStream(raw.toFile())) {
-                spoken = stream.getFrameLength() / (double) stream.getFormat().getFrameRate();
-            }
-            if (!Double.isFinite(spoken) || spoken <= 0) throw new ValidationException("Local voice produced no audio for scene " + (i + 1));
+            double spoken = tools.synthesize(snapshot.language(), scene.narration(), text, raw, stop);
             double speed = Math.max(1, spoken / scene.durationSeconds());
-            if (speed > 1.35) throw new ValidationException("Scene " + (i + 1) + " narration is too long. Shorten its text or increase its duration, then save and export again.");
+            if (speed > NewsLocalTools.MAX_NARRATION_SPEED) throw new ValidationException("Scene " + (i + 1) + " narration is too long. Shorten its text or increase its duration, then save and export again.");
             String wave = "scene-" + i + ".wav";
             tools.run(List.of(tools.ffmpeg(), "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", raw.toString(), "-af", "atempo=" + decimal(speed) + ",apad", "-t", Integer.toString(scene.durationSeconds()), "-ar", "48000", "-ac", "1", folder.resolve(wave).toString()), folder, folder.resolve("audio.log"), 60, stop);
             audio.append("file '").append(wave).append("'\n");
