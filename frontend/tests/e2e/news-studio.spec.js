@@ -53,6 +53,10 @@ test('storyboard narration plays in scene order and clears after narration edits
   })
 
   await page.goto('/personal/news-studio/1')
+  const workflow = page.getByRole('navigation', { name: 'News production steps' })
+  await expect(page.getByLabel('Project title')).toBeVisible()
+  await workflow.getByRole('button', { name: 'Preview', exact: true }).click()
+  await expect(page.getByLabel('Project title')).toBeHidden()
   const preview = page.getByRole('region', { name: 'Storyboard preview' })
   await preview.getByRole('button', { name: 'Generate preview narration' }).click()
   await expect(preview.getByText('Narration is ready.', { exact: false })).toBeVisible()
@@ -68,6 +72,8 @@ test('storyboard narration plays in scene order and clears after narration edits
   await play.click()
   await expect.poll(() => activeAudio.evaluate(audio => audio.currentTime)).toBeGreaterThan(0.1)
 
+  await workflow.getByRole('button', { name: 'Edit scenes', exact: true }).click()
+  await expect(preview).toBeHidden()
   const tabs = page.getByRole('tablist', { name: 'Storyboard scenes' })
   const firstTab = tabs.getByRole('tab', { name: 'Scene 1' })
   const secondTab = tabs.getByRole('tab', { name: 'Scene 2' })
@@ -80,9 +86,11 @@ test('storyboard narration plays in scene order and clears after narration edits
   await expect(firstTab).toHaveAttribute('aria-selected', 'true')
   const openingNarration = openingScene.locator('textarea').first()
   await openingNarration.fill('Updated opening.')
+  await workflow.getByRole('button', { name: 'Preview', exact: true }).click()
   await expect(preview.getByRole('button', { name: 'Generate preview narration' })).toBeEnabled()
   await expect(activeAudio).toHaveCount(0)
 
+  await workflow.getByRole('button', { name: 'Edit scenes', exact: true }).click()
   await openingNarration.fill('')
   await secondTab.click()
   await page.getByRole('button', { name: 'Save draft', exact: true }).click()

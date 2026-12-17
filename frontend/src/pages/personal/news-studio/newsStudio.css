@@ -158,3 +158,87 @@
     grid-template-columns: minmax(0, 1fr) 7rem;
   }
 }
+
+.news-editor, .news-projects { min-width: 0; }
+.news-editor fieldset { min-inline-size: 0; }
+.news-editor-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.news-editor-header h2 { margin: 0; overflow-wrap: anywhere; }
+.news-editor-header p { margin: .35rem 0 0; }
+.news-workflow ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  list-style: none;
+  padding: 0;
+  margin: 1.25rem 0;
+}
+.news-workflow button {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  min-height: 44px;
+  padding: .35rem .7rem;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  border-radius: .65rem;
+  color: inherit;
+  text-decoration: none;
+}
+.news-workflow button:hover { background: color-mix(in srgb, #4585d7 14%, transparent); }
+.news-workflow button span {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: #245b9d;
+  color: #fff;
+  font-size: .8rem;
+}
+.news-workspace-section {
+  margin-block: 1rem;
+  padding: clamp(.85rem, 2vw, 1.3rem);
+  border: 1px solid #8c9aaf55;
+  border-radius: .85rem;
+  min-width: 0;
+}
+.news-editor section[id] { scroll-margin-top: 5rem; }
+.news-workspace-section > h3 { margin-top: 0; }
+.news-script-option { margin-block: .75rem; }
+.news-script-option summary { cursor: pointer; }
+.news-script-option[open] summary { margin-bottom: .65rem; }
+.news-editor-footer { justify-content: space-between; margin-top: 1rem; }
+.news-project-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  padding: 0;
+  list-style: none;
+  gap: .75rem;
+}
+.news-project-list a, .news-empty-projects {
+  display: grid;
+  gap: .35rem;
+  padding: 1rem;
+  border: 1px solid #8c9aaf55;
+  border-radius: .85rem;
+}
+.news-project-list a { color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.news-project-list a:hover strong { text-decoration: underline; }
+.news-project-list span { font-size: .875rem; }
+.news-empty-projects { justify-items: start; }
+.news-empty-projects :is(h3, p) { margin: 0; }
+.news-empty-projects a { margin-top: .5rem; }
+
+
+.news-editor section[hidden] { display: none; }
+.news-workflow button[aria-current="step"] {
+  border-color: #4585d7;
+  background: color-mix(in srgb, #4585d7 18%, transparent);
+  font-weight: 700;
+}
+.news-step-actions { justify-content: flex-end; margin-top: 1rem; }

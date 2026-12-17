@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react'
 import { toast } from 'react-toastify'
 import axios from '../../../api/client'
 
-export function NewsExportPanel({ projectId, language, hasScenes, saveProject, busy, fingerprint }) {
-  const [readiness, setReadiness] = useState(null)
+export function NewsExportPanel({ projectId, language, hasScenes, timingMatches = true, saveProject, busy, fingerprint, readiness, onToolsChange }) {
   const [jobs, setJobs] = useState([])
   const [error, setError] = useState('')
   const [toolsError, setToolsError] = useState('')
@@ -14,14 +13,14 @@ export function NewsExportPanel({ projectId, language, hasScenes, saveProject, b
   useEffect(() => { setApproved(false) }, [fingerprint])
   useEffect(() => {
     let active = true
-    setJobs([]); setReadiness(null); setError(''); setToolsError(''); setApproved(false)
+    setJobs([]); onToolsChange(null); setError(''); setToolsError(''); setApproved(false)
     if (!projectId) return
-    axios.get(`${base}/readiness`).then(({ data }) => { if (active) setReadiness(data) }).catch(() => { if (active) setToolsError('Cannot check local rendering tools. Retry below.') })
+    axios.get(`${base}/readiness`).then(({ data }) => { if (active) onToolsChange({ projectId, readiness: data }) }).catch(() => { if (active) setToolsError('Cannot check local rendering tools. Retry below.') })
     const load = () => axios.get(base).then(({ data }) => { if (active) { setJobs(data); setError('') } }).catch(() => { if (active) setError('Cannot refresh exports. Retry below.') })
     load()
     const timer = window.setInterval(load, 3000)
     return () => { active = false; window.clearInterval(timer) }
-  }, [base, projectId, refresh])
+  }, [base, projectId, refresh, onToolsChange])
 
   const start = async () => {
     setWorking(true)
@@ -60,11 +59,13 @@ export function NewsExportPanel({ projectId, language, hasScenes, saveProject, b
     <h3 id="news-export-title">Narration and MP4 export</h3>
     {!projectId ? <p>Save this draft to enable local export.</p> : <>
       <p>{readiness?.message || toolsError || 'Checking local rendering tools...'}</p>
-      {readiness?.renderer && <p>MP4 export uses {readiness.renderer === 'REMOTION' ? 'the animated Remotion template' : 'the static news-card template'}. The storyboard preview shows the animated template.</p>}
+      {readiness?.renderer && <p>MP4 export uses {readiness.renderer === 'REMOTION' ? 'the animated Remotion template' : 'the static news-card template'}.</p>}
       {readiness && !readiness.languages.includes(language) && <p role="alert">No installed narration voice for the selected language. Select an available language or install a matching voice on the backend computer.</p>}
-      <p>Export saves your current edits and uses scene narration in scene order. The separate full script is not spoken. Captions use approximate timings. Exports have their own saved version and expire after 24 hours.</p>
+      <p>Export saves this draft and uses the narration from each scene. Downloads expire after 24 hours.</p>
+      {!hasScenes && <p>Add a scene to enable export.</p>}
+      {hasScenes && !timingMatches && <p>Adjust the scene durations to match the project duration before exporting.</p>}
       <label><input type="checkbox" checked={approved} onChange={e => setApproved(e.target.checked)} disabled={working || busy} /> I reviewed the scene narration and have permission to use the images.</label>
-      <div className="form-actions"><button type="button" disabled={!approved || !hasScenes || !readiness?.ready || !readiness?.languages.includes(language) || active || working || busy} onClick={start}>{working ? 'Working...' : 'Save and export MP4'}</button><button type="button" disabled={working || busy} onClick={() => setRefresh(value => value + 1)}>Refresh tools and exports</button></div>
+      <div className="form-actions"><button type="button" disabled={!approved || !hasScenes || !timingMatches || !readiness?.ready || !readiness?.languages.includes(language) || active || working || busy} onClick={start}>{working ? 'Working...' : 'Save and export MP4'}</button><button type="button" disabled={working || busy} onClick={() => setRefresh(value => value + 1)}>Refresh tools and exports</button></div>
       {error && <p role="alert">{error}</p>}
       {jobs.length === 0 && <p>No exports yet.</p>}
       {jobs.map(job => <article key={job.id} className="news-export-job"><strong>{job.status}</strong> <small>{new Date(job.createdAt).toLocaleString()}</small><p>{job.message}</p><progress value={job.progress} max={100} aria-label="Export progress" /><span> {job.progress}%</span><div className="form-actions">

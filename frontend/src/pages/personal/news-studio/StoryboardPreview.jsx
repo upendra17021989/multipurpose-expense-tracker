@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Player } from '@remotion/player'
 import axios from '../../../api/client'
+import { previewCaptions } from './storyboardTimeline'
 import { NewsComposition, NEWS_FPS, newsDimensions, sceneFrames } from './NewsComposition'
 import { narrationError, requestNarrationPreview } from './requestNarrationPreview'
 import './newsStudio.css'
@@ -33,7 +34,7 @@ export function NewsSceneImage({ projectId, imageId }) {
     <span className="news-image-placeholder">{failed ? 'Image unavailable' : imageId ? 'Loading image...' : 'Add a scene image'}</span>
 }
 
-export function StoryboardPreview({ scenes, videoFormat, projectId, sourceUrl, language }) {
+export function StoryboardPreview({ scenes, videoFormat, projectId, sourceUrl, language, renderer, active = true }) {
   const player = useRef(null)
   const pending = useRef(null)
   const [narration, setNarration] = useState(null)
@@ -47,6 +48,10 @@ export function StoryboardPreview({ scenes, videoFormat, projectId, sourceUrl, l
     controller.abort()
     clips.forEach(clip => URL.revokeObjectURL(clip.url))
   }, [fingerprint])
+
+  useEffect(() => {
+    if (!active) player.current?.pause()
+  }, [active])
 
   const validScenes = scenes.length > 0 && scenes.every(scene => scene.narration?.trim() &&
     Number.isInteger(scene.durationSeconds) && scene.durationSeconds >= 1 && scene.durationSeconds <= 60)
@@ -69,7 +74,7 @@ export function StoryboardPreview({ scenes, videoFormat, projectId, sourceUrl, l
         if (!Number.isFinite(seconds) || seconds <= 0 || !['fits', 'accelerated'].includes(timing)) {
           throw new Error('Narration timing is unavailable. Try generating the preview again.')
         }
-        clips.push({ url: URL.createObjectURL(audio), rate: Math.max(1, seconds / scene.durationSeconds) })
+        clips.push({ url: URL.createObjectURL(audio), rate: Math.max(1, seconds / scene.durationSeconds), spokenSeconds: seconds })
       } catch (error) {
         const message = error.response ? await narrationError(error) : error.message
         if (controller.signal.aborted) return
@@ -98,11 +103,13 @@ export function StoryboardPreview({ scenes, videoFormat, projectId, sourceUrl, l
   const previewScenes = scenes.map((scene, index) => ({
     ...scene,
     previewAudio: currentNarration?.clips?.[index],
-    captions: [{ start: 0, end: scene.durationSeconds, text: scene.narration?.slice(0, 90) }],
+    captions: previewCaptions(scene.narration, scene.durationSeconds, currentNarration?.clips?.[index]?.spokenSeconds),
   }))
 
   return <section className="news-preview-panel" aria-label="Storyboard preview">
     <h3>Storyboard preview</h3>
+    <p>{renderer === 'REMOTION' ? 'Animated news template' : renderer ? 'Static news-card template' : 'Static news-card preview. Export mode is confirmed when rendering tools are checked.'}</p>
+    {!currentNarration?.clips && <p>Caption timing updates when you generate preview narration.</p>}
     {!projectId ? <p>Save the draft to enable narrated playback.</p> : <>
       {!currentNarration?.clips && <button type="button" onClick={generateNarration} disabled={!validScenes || Boolean(currentNarration?.progress)}>Generate preview narration</button>}
       {!validScenes && <p>Set a valid duration and add narration for each scene.</p>}
@@ -114,7 +121,7 @@ export function StoryboardPreview({ scenes, videoFormat, projectId, sourceUrl, l
       key={`${projectId}-${videoFormat}-${total}`}
       ref={player}
       component={NewsComposition}
-      inputProps={{ scenes: previewScenes, source, projectId, ProjectImage: NewsSceneImage }}
+      inputProps={{ scenes: previewScenes, source, projectId, ProjectImage: NewsSceneImage, renderer: renderer || 'STATIC' }}
       durationInFrames={total}
       compositionWidth={width}
       compositionHeight={height}

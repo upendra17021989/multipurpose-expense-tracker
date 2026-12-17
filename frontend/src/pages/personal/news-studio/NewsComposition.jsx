@@ -7,6 +7,27 @@ export const newsDimensions = format => format === 'LANDSCAPE'
   ? { width: 1280, height: 720 }
   : { width: 720, height: 1280 }
 
+function StaticScene({ scene, index, source, ProjectImage, projectId }) {
+  const frame = useCurrentFrame()
+  const { width, height, fps } = useVideoConfig()
+  const vertical = height > width
+  const caption = scene.captions?.find(item => frame / fps >= item.start && frame / fps < item.end)?.text
+  const text = (top, fontSize, lines) => ({
+    position: 'absolute', top, left: 44, right: 44, fontSize, lineHeight: 1.2,
+    overflowWrap: 'anywhere', display: '-webkit-box', WebkitBoxOrient: 'vertical',
+    WebkitLineClamp: lines, overflow: 'hidden',
+  })
+  return <AbsoluteFill style={{ backgroundColor: '#142237', color: '#fff', fontFamily: 'sans-serif', overflow: 'hidden' }}>
+    {scene.imageId && ProjectImage && <ProjectImage projectId={projectId} imageId={scene.imageId} />}
+    <AbsoluteFill style={{ top: height / 2, backgroundColor: 'rgba(7, 15, 28, 0.882)' }} />
+    <div style={{ position: 'absolute', left: 44, top: height / 2 + 25, width: 220, height: 40, paddingLeft: 12, boxSizing: 'border-box', backgroundColor: '#b41e37', fontSize: 22, fontWeight: 700, lineHeight: '40px' }}>NEWS • {index + 1}</div>
+    <div style={{ ...text(height / 2 + 92, vertical ? 36 : 32, vertical ? 4 : 2), fontWeight: 700 }}>{scene.headline}</div>
+    <div style={text(height - (vertical ? 280 : 150), vertical ? 30 : 28, vertical ? 5 : 3)}>{caption}</div>
+    <div style={{ ...text(height - 65, 17, 1), color: '#d7e1f0' }}>Synthetic narration • Illustrative visuals</div>
+    <div style={text(height - 27, 17, 1)}>{source ? `Source: ${source}` : 'Review source material before sharing'}</div>
+  </AbsoluteFill>
+}
+
 function SceneVisual({ scene, index, source, ProjectImage, projectId }) {
   const frame = useCurrentFrame()
   const { width, height, fps } = useVideoConfig()
@@ -33,7 +54,8 @@ function SceneVisual({ scene, index, source, ProjectImage, projectId }) {
   </AbsoluteFill>
 }
 
-export function NewsComposition({ scenes, source = '', ProjectImage, projectId }) {
+export function NewsComposition({ scenes, source = '', ProjectImage, projectId, renderer = 'REMOTION' }) {
+  const Visual = renderer === 'REMOTION' ? SceneVisual : StaticScene
   let start = 0
   return scenes.map((scene, index) => {
     const duration = sceneFrames(scene.durationSeconds)
@@ -42,7 +64,7 @@ export function NewsComposition({ scenes, source = '', ProjectImage, projectId }
     if (duration < 1) return null
     return <Sequence key={index} from={from} durationInFrames={duration} name={scene.headline || `Scene ${index + 1}`}>
       {scene.previewAudio && <Audio src={scene.previewAudio.url} playbackRate={scene.previewAudio.rate} pauseWhenBuffering />}
-      <SceneVisual scene={scene} index={index} source={source} ProjectImage={ProjectImage} projectId={projectId} />
+      <Visual scene={scene} index={index} source={source} ProjectImage={ProjectImage} projectId={projectId} />
     </Sequence>
   })
 }
