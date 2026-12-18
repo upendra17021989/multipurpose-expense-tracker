@@ -19,6 +19,7 @@ public class NewsProject {
     @Column(nullable = false, length = 12) private String language;
     @Column(nullable = false) private Integer durationSeconds;
     @Column(nullable = false, length = 12) private String videoFormat;
+    @Column(nullable = false, length = 12) private String projectType = "NEWS";
     @Column(nullable = false, updatable = false) private LocalDateTime createdAt;
     @Column(nullable = false) private LocalDateTime updatedAt;
     @ElementCollection

@@ -19,7 +19,7 @@ const studioSteps = [
 ]
 const languageNames = { en: "English", hi: "Hindi", mr: "Marathi" }
 
-const empty = { title: '', sourceText: '', sourceUrl: '', script: '', language: 'en', durationSeconds: 45, videoFormat: 'VERTICAL', scenes: [] }
+const empty = { projectType: 'NEWS', title: '', sourceText: '', sourceUrl: '', script: '', language: 'en', durationSeconds: 45, videoFormat: 'VERTICAL', scenes: [] }
 
 export const NewsStudio = () => {
   const account = useAuthStore(state => state.currentAccount)
@@ -30,6 +30,7 @@ export const NewsStudio = () => {
   const allowed = account?.accountType === 'INDIVIDUAL'
   const [projects, setProjects] = useState([])
   const [form, setForm] = useState(empty)
+  const comedy = form.projectType === 'COMEDY'
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -162,7 +163,7 @@ export const NewsStudio = () => {
 
   const sceneSeconds = form.scenes.reduce((sum, scene) => sum + Number(scene.durationSeconds), 0)
   const remainingSeconds = Number(form.durationSeconds) - sceneSeconds
-  const storyboardTemplate = buildStoryboardTemplate(form.durationSeconds)
+  const storyboardTemplate = buildStoryboardTemplate(form.durationSeconds, form.projectType)
   const copyStoryboardTemplate = async () => {
     try {
       await navigator.clipboard.writeText(storyboardTemplate)
@@ -214,8 +215,8 @@ export const NewsStudio = () => {
         <form ref={editorForm} className="form-panel news-editor" onSubmit={save} onInvalidCapture={revealInvalidField}>
           <header className="news-editor-header">
             <div>
-              <h2>{projectId ? form.title || 'Untitled draft' : 'Create a news video'}</h2>
-              <p>Turn source material into a narrated 30–60 second video.</p>
+              <h2>{projectId ? form.title || 'Untitled draft' : 'Create a video'}</h2>
+              <p>Create a narrated news video or animated comedy short.</p>
             </div>
             <button className="primary" type="submit" disabled={saving || uploading}>{saving ? 'Saving…' : 'Save draft'}</button>
           </header>
@@ -228,12 +229,13 @@ export const NewsStudio = () => {
             <section id="news-setup" hidden={step !== 0} className="news-workspace-section" aria-labelledby="news-setup-title">
               <h3 id="news-setup-title">Project details</h3>
               <div className="form-grid">
+              <label>Project type<select value={form.projectType} onChange={e => change('projectType', e.target.value)}><option value="NEWS">News video</option><option value="COMEDY">Animated comedy</option></select></label>
               <label>Project title<input required maxLength={160} value={form.title} onChange={e => change('title', e.target.value)} /></label>
               <label>Source URL (optional)<input type="url" pattern="[Hh][Tt][Tt][Pp][Ss]?://.*" maxLength={2048} value={form.sourceUrl} onChange={e => change('sourceUrl', e.target.value)} placeholder="https://example.com/article" /></label>
               <label>Language<select value={form.language} onChange={e => change('language', e.target.value)}><option value="en">English</option><option value="hi">Hindi</option><option value="mr">Marathi</option></select></label>
               <label>Duration (seconds)<input type="number" required min={30} max={60} value={form.durationSeconds} onChange={e => change('durationSeconds', e.target.value)} /></label>
               <label>Video format<select value={form.videoFormat} onChange={e => change('videoFormat', e.target.value)}><option value="VERTICAL">Vertical (9:16)</option><option value="LANDSCAPE">Landscape (16:9)</option></select></label>
-              <label className="document-wide">News source text<textarea rows={5} required maxLength={30000} value={form.sourceText} onChange={e => change('sourceText', e.target.value)} placeholder="Paste the article text or reporting notes here. Enter the source link above for attribution." /></label>
+              <label className="document-wide">{comedy ? 'Comedy premise' : 'News source text'}<textarea rows={5} required maxLength={30000} value={form.sourceText} onChange={e => change('sourceText', e.target.value)} placeholder={comedy ? 'Describe the setup, characters, and punchline.' : 'Paste the article text or reporting notes.'} /></label>
               </div>
             </section>
             <section id="news-script" hidden={step !== 1} className="news-workspace-section" aria-labelledby="chatgpt-workflow-title">
@@ -243,7 +245,7 @@ export const NewsStudio = () => {
                 <label>Full script<textarea rows={5} maxLength={15000} value={form.script} onChange={e => change('script', e.target.value)} placeholder="Write or paste your script to create scenes." /></label>
                 <button type="button" onClick={splitScript} disabled={!form.script.trim()}>Split script into scenes</button>
               </details>
-              <p>To use ChatGPT, copy the prompt with your source text and paste it into ChatGPT. Then paste its storyboard or narration below.</p>
+              <p>Copy the prompt into ChatGPT, then paste the resulting storyboard or narration below.</p>
               <div className="form-actions"><button type="button" onClick={copyPrompt}>Copy ChatGPT prompt</button><a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a></div>
               {promptVisible && <label>Prompt to copy<textarea readOnly rows={8} value={buildChatGPTPrompt(form)} onFocus={e => e.target.select()} /></label>}
               <details className="news-storyboard-template">
@@ -261,6 +263,7 @@ export const NewsStudio = () => {
               <div className="news-storyboard-heading">
                 <div>
                   <h3 id="news-scenes-title">Storyboard scenes</h3>
+                  {comedy && <p>Give each character one line per scene. The two characters take turns speaking, starting with the person.</p>}
                   <p>{form.scenes.length} {form.scenes.length === 1 ? 'scene' : 'scenes'} · {sceneSeconds} / {form.durationSeconds} seconds</p>
                 </div>
                 <button className="primary" type="button" disabled={form.scenes.length >= 20} onClick={() => {
@@ -323,10 +326,10 @@ export const NewsStudio = () => {
             {uploading && <p role="status">Uploading image...</p>}
             </section>
               <section id="news-preview" hidden={step !== 3} aria-label="Video preview">
-                <StoryboardPreview active={step === 3} scenes={form.scenes} videoFormat={form.videoFormat} projectId={projectId} sourceUrl={form.sourceUrl} language={form.language} renderer={readiness?.renderer} />
+                <StoryboardPreview projectType={form.projectType} active={step === 3} scenes={form.scenes} videoFormat={form.videoFormat} projectId={projectId} sourceUrl={form.sourceUrl} language={form.language} renderer={readiness?.renderer} />
               </section>
               <section id="news-export" hidden={step !== 4} aria-label="Export video">
-                <NewsExportPanel projectId={projectId} readiness={readiness} onToolsChange={setExportTools} language={form.language} hasScenes={form.scenes.length > 0} timingMatches={remainingSeconds === 0} saveProject={() => editorForm.current?.reportValidity() ? save() : null} busy={saving || uploading} fingerprint={JSON.stringify(form)} />
+                <NewsExportPanel projectType={form.projectType} projectId={projectId} readiness={readiness} onToolsChange={setExportTools} language={form.language} hasScenes={form.scenes.length > 0} timingMatches={remainingSeconds === 0} saveProject={() => editorForm.current?.reportValidity() ? save() : null} busy={saving || uploading} fingerprint={JSON.stringify(form)} />
               </section>
             <div className="form-actions news-step-actions">
               {step > 0 && <button type="button" onClick={() => setStep(step - 1)}>Back</button>}
@@ -337,12 +340,12 @@ export const NewsStudio = () => {
         </form> : <section className="form-panel news-projects">
           <h2>Your projects</h2>
           {projects.length === 0 ? <div className="news-empty-projects">
-            <h3>Create your first news video</h3>
-            <p>Start with an article or reporting notes, build a storyboard, then preview and export your video.</p>
+            <h3>Create your first video</h3>
+            <p>Choose a news video or animated comedy, then build a storyboard, preview, and export.</p>
             <Link className="button-link" to="/personal/news-studio/new">Create project</Link>
           </div> : <ul className="news-project-list">{projects.map(project => <li key={project.id}>
             <Link to={`/personal/news-studio/${project.id}`}>
-              <strong>{project.title}</strong>
+              <strong>{project.title}{project.projectType === 'COMEDY' ? ' · Animated comedy' : ''}</strong>
               <span>{languageNames[project.language] || project.language.toUpperCase()} · {project.durationSeconds}s · {project.videoFormat === 'LANDSCAPE' ? 'Landscape' : 'Vertical'}</span>
             </Link>
           </li>)}</ul>}

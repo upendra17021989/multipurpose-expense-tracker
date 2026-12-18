@@ -16,7 +16,7 @@ import java.util.function.*;
 public class NewsVideoRenderer {
     private record VideoCaption(double start, double end, String text) {}
     private record VideoScene(String headline, int durationSeconds, String imageFile, List<VideoCaption> captions) {}
-    private record VideoInput(String videoFormat, int durationSeconds, String source, List<VideoScene> scenes) {}
+    private record VideoInput(String videoFormat, int durationSeconds, String source, List<VideoScene> scenes, String projectType) {}
     private final NewsLocalTools tools;
     public NewsVideoRenderer(NewsLocalTools tools) { this.tools = tools; }
 
@@ -25,6 +25,9 @@ public class NewsVideoRenderer {
         var audio = new StringBuilder("ffconcat version 1.0\n");
         var captions = new StringBuilder();
         boolean remotion = tools.usesRemotion();
+        if (!remotion && "COMEDY".equals(snapshot.projectType())) {
+            throw new ValidationException("Animated comedy export requires the Remotion renderer.");
+        }
         List<VideoScene> videoScenes = new ArrayList<>();
         int number = 0, subtitle = 1;
         double offset = 0;
@@ -71,7 +74,7 @@ public class NewsVideoRenderer {
         Files.writeString(folder.resolve("captions.srt"), captions);
         if (remotion) {
             progress.accept(86, "Rendering animated scenes with Remotion");
-            tools.renderRemotion(new VideoInput(snapshot.videoFormat(), snapshot.durationSeconds(), sourceHost(snapshot.sourceUrl()), videoScenes), folder, stop);
+            tools.renderRemotion(new VideoInput(snapshot.videoFormat(), snapshot.durationSeconds(), sourceHost(snapshot.sourceUrl()), videoScenes, snapshot.projectType()), folder, stop);
         }
         progress.accept(95, "Encoding MP4 and narration download");
         tools.run(List.of(tools.ffmpeg(), "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-f", "concat", "-safe", "1", "-i", "audio.txt", "-c:a", "pcm_s16le", "narration.wav"), folder, folder.resolve("narration.log"), 60, stop);

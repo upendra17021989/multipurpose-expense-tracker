@@ -34,7 +34,7 @@ export function NewsSceneImage({ projectId, imageId }) {
     <span className="news-image-placeholder">{failed ? 'Image unavailable' : imageId ? 'Loading image...' : 'Add a scene image'}</span>
 }
 
-export function StoryboardPreview({ scenes, videoFormat, projectId, sourceUrl, language, renderer, active = true }) {
+export function StoryboardPreview({ scenes, videoFormat, projectId, sourceUrl, language, renderer, projectType, active = true }) {
   const player = useRef(null)
   const pending = useRef(null)
   const [narration, setNarration] = useState(null)
@@ -108,7 +108,7 @@ export function StoryboardPreview({ scenes, videoFormat, projectId, sourceUrl, l
 
   return <section className="news-preview-panel" aria-label="Storyboard preview">
     <h3>Storyboard preview</h3>
-    <p>{renderer === 'REMOTION' ? 'Animated news template' : renderer ? 'Static news-card template' : 'Static news-card preview. Export mode is confirmed when rendering tools are checked.'}</p>
+    <p>{projectType === 'COMEDY' ? 'Animated comedy template' : renderer === 'REMOTION' ? 'Animated news template' : renderer ? 'Static news-card template' : 'Static news-card preview. Export mode is confirmed when rendering tools are checked.'}</p>
     {!currentNarration?.clips && <p>Caption timing updates when you generate preview narration.</p>}
     {!projectId ? <p>Save the draft to enable narrated playback.</p> : <>
       {!currentNarration?.clips && <button type="button" onClick={generateNarration} disabled={!validScenes || Boolean(currentNarration?.progress)}>Generate preview narration</button>}
@@ -121,7 +121,7 @@ export function StoryboardPreview({ scenes, videoFormat, projectId, sourceUrl, l
       key={`${projectId}-${videoFormat}-${total}`}
       ref={player}
       component={NewsComposition}
-      inputProps={{ scenes: previewScenes, source, projectId, ProjectImage: NewsSceneImage, renderer: renderer || 'STATIC' }}
+      inputProps={{ projectType, scenes: previewScenes, source, projectId, ProjectImage: NewsSceneImage, renderer: renderer || 'STATIC' }}
       durationInFrames={total}
       compositionWidth={width}
       compositionHeight={height}

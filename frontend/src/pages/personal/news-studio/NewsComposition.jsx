@@ -1,6 +1,8 @@
 import React from 'react'
 import { AbsoluteFill, Audio, Img, Sequence, interpolate, useCurrentFrame, useVideoConfig } from 'remotion'
 
+import { ComedyScene } from './ComedyScene'
+
 export const NEWS_FPS = 25
 export const sceneFrames = seconds => Math.max(0, Math.round((Number(seconds) || 0) * NEWS_FPS))
 export const newsDimensions = format => format === 'LANDSCAPE'
@@ -54,8 +56,8 @@ function SceneVisual({ scene, index, source, ProjectImage, projectId }) {
   </AbsoluteFill>
 }
 
-export function NewsComposition({ scenes, source = '', ProjectImage, projectId, renderer = 'REMOTION' }) {
-  const Visual = renderer === 'REMOTION' ? SceneVisual : StaticScene
+export function NewsComposition({ scenes, source = '', ProjectImage, projectId, renderer = 'REMOTION', projectType }) {
+  const Visual = projectType === 'COMEDY' ? ComedyScene : renderer === 'REMOTION' ? SceneVisual : StaticScene
   let start = 0
   return scenes.map((scene, index) => {
     const duration = sceneFrames(scene.durationSeconds)

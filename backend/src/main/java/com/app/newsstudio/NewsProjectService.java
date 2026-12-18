@@ -45,6 +45,7 @@ public class NewsProjectService {
         project.setLanguage(request.language());
         project.setDurationSeconds(request.durationSeconds());
         project.setVideoFormat(request.videoFormat());
+        project.setProjectType(request.projectType() == null ? "NEWS" : request.projectType());
         var scenes = request.scenes() == null ? java.util.List.<NewsScene>of() : request.scenes();
         if (!scenes.isEmpty() && scenes.stream().mapToInt(NewsScene::getDurationSeconds).sum() != request.durationSeconds()) {
             throw new ValidationException("Scene durations must add up to the project duration");

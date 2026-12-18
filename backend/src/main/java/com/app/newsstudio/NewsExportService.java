@@ -26,6 +26,9 @@ public class NewsExportService {
         if (project.getRevision() != expectedRevision) throw new ValidationException("This project changed after approval. Reopen it, review the latest scenes, and export again.");
         if (exports.existsByProjectIdAndStatusIn(projectId, List.of("QUEUED", "RUNNING"))) throw new ValidationException("This project already has an active export");
         if (exports.findByProjectIdOrderByCreatedAtDesc(projectId).size() >= 5) throw new ValidationException("Delete an older export before starting another (maximum 5 per project)");
+        if ("COMEDY".equals(project.getProjectType()) && !tools.usesRemotion()) {
+            throw new ValidationException("Animated comedy export requires the Remotion renderer.");
+        }
         var ready = tools.readiness();
         if (!ready.ready() || !ready.languages().contains(project.getLanguage())) throw new ValidationException(ready.message() + ". Selected language must have an installed local voice.");
         if (project.getScenes().isEmpty() || project.getScenes().stream().anyMatch(s -> s.getNarration().isBlank()) || project.getScenes().stream().mapToInt(NewsScene::getDurationSeconds).sum() != project.getDurationSeconds()) throw new ValidationException("Save a storyboard with narration and valid scene durations before exporting");
@@ -50,7 +53,7 @@ public class NewsExportService {
             }
             NewsExport job = new NewsExport();
             job.setId(id); job.setProjectId(projectId); job.setStatus("QUEUED"); job.setMessage("Queued for local rendering");
-            job.setSnapshot(mapper.writeValueAsString(new NewsRenderSnapshot(project.getTitle(), project.getLanguage(), project.getVideoFormat(), project.getSourceUrl(), project.getDurationSeconds(), scenes)));
+            job.setSnapshot(mapper.writeValueAsString(new NewsRenderSnapshot(project.getTitle(), project.getLanguage(), project.getVideoFormat(), project.getSourceUrl(), project.getDurationSeconds(), scenes, project.getProjectType())));
             return exports.saveAndFlush(job);
         } catch (java.io.IOException ex) { tools.clean(directory, false); throw new ValidationException("Cannot prepare local export storage. Check the backend render directory."); }
     }
